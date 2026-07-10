@@ -12,6 +12,28 @@ library(flextable)
 
 paper_N <- 20
 
+# Cross-platform parallel map. Uses fork-based mclapply on Unix/macOS and a
+# PSOCK socket cluster on Windows. Returns a list of results (NULL on error).
+par_lapply <- function(items, fn, n_cores, fns_to_export) {
+  if (.Platform$OS.type == "windows") {
+    cl <- parallel::makeCluster(n_cores)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    parallel::clusterExport(cl, varlist = fns_to_export, envir = parent.env(environment()))
+    parallel::clusterEvalQ(cl, {
+      library(shiny)
+    })
+    tryCatch(
+      parallel::parLapply(cl, items, fn),
+      error = function(e) lapply(items, function(p) tryCatch(fn(p), error = function(e2) NULL))
+    )
+  } else {
+    tryCatch(
+      parallel::mclapply(items, fn, mc.cores = n_cores, mc.preschedule = FALSE),
+      error = function(e) lapply(items, function(p) tryCatch(fn(p), error = function(e2) NULL))
+    )
+  }
+}
+
 fmt <- function(x, digits = 5,
                 small_cutoff = 0.001,
                 large_cutoff = 1e4) {
@@ -445,8 +467,16 @@ ui <- page_sidebar(
       condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size'",
       div(class = "sidebar-section-title", "Advanced"),
       checkboxInput("use_parallel", tagList(icon("microchip"), HTML(" Parallelization<br>(multi-core)")), value = FALSE),
-      div(class = "sidebar-note",
-          "Uses several CPU cores across scenarios. Helps most with 8+ scenarios. With fewer scenarios the forking overhead may exceed the benefit. Disable on servers where forking is not supported."),
+      conditionalPanel(
+        condition = "input.main_tabs === 'power_analysis'",
+        div(class = "sidebar-note",
+            "Uses several CPU cores across scenarios. Helps most with 8+ scenarios. With fewer scenarios the startup overhead may exceed the benefit. Disable on servers where forking is not supported.")
+      ),
+      conditionalPanel(
+        condition = "input.main_tabs === 'sample_size'",
+        div(class = "sidebar-note",
+            "Uses several CPU cores to speed up the sample size search. Helps most with many predictions. Disable on servers where forking is not supported.")
+      ),
       selectInput(
         "conv_h",
         "Convolution bin size (h)",
@@ -2444,6 +2474,15 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   p
 }
 
+# Functions that must be exported to PSOCK workers on Windows.
+.worker_fns <- c(
+  "compute_row_from_params", "single_pred_bf_atoms", "bf_conv_cumulative",
+  "fft_convolve", "conv_prop_above", "conv_weighted_median", "conv_sample",
+  "conv_values", "atom_mean", "safe_num", "clamp01", "bf_binom_analytic_one",
+  "bf_one_hypothesis", "relation_to_dir", "ha_prior_vol_one_group",
+  "exact_binom_power", "shift_ref_by_wiggle"
+)
+
 server <- function(input, output, session) {
 
   stored <- reactiveValues()
@@ -3139,7 +3178,7 @@ server <- function(input, output, session) {
     n_cores <- if (use_par) max(1L, min(parallel::detectCores(logical = FALSE) - 1L, n_rows)) else 1L
 
     results <- if (use_par && n_cores > 1) {
-      parallel::mclapply(all_params, compute_row_from_params, mc.cores = n_cores)
+      par_lapply(all_params, compute_row_from_params, n_cores, .worker_fns)
     } else {
       lapply(all_params, compute_row_from_params)
     }
@@ -3323,14 +3362,7 @@ server <- function(input, output, session) {
     all_params <- lapply(seq_len(n_rows), extract_row_params)
 
     if (use_par && n_cores > 1) {
-      # Multi-core: compute all at once with indeterminate bar.
-      # mc.preschedule = FALSE gives each scenario its own worker so a slow/
-      # killed child only loses that one row, not a whole pre-assigned batch.
-      results <- tryCatch(
-        parallel::mclapply(all_params, compute_row_from_params,
-                           mc.cores = n_cores, mc.preschedule = FALSE),
-        error = function(e) lapply(all_params, function(p) tryCatch(compute_row_from_params(p), error = function(e2) NULL))
-      )
+      results <- par_lapply(all_params, compute_row_from_params, n_cores, .worker_fns)
       results <- lapply(results, function(r) if (inherits(r, "try-error") || is.null(r)) NULL else r)
       # Retry any failed rows serially — handles OS-killed workers (heavy
       # convolution grids with small bin size can exhaust memory in forks).
@@ -4240,7 +4272,7 @@ server <- function(input, output, session) {
           val <- eval_fn(pts[1L])
           if (!is.na(val) && val >= target) hi <- pts[1L] else lo <- pts[1L]
         } else {
-          vals <- parallel::mclapply(as.list(pts), eval_fn, mc.cores = length(pts))
+          vals <- if (.Platform$OS.type == "windows") lapply(as.list(pts), eval_fn) else parallel::mclapply(as.list(pts), eval_fn, mc.cores = length(pts))
           vals <- vapply(vals, function(v)
             if (is.null(v) || is.na(v)) NA_real_ else as.numeric(v), numeric(1))
           above <- which(!is.na(vals) & vals >= target)
