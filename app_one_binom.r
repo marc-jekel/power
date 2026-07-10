@@ -480,7 +480,9 @@ ui <- page_sidebar(
     div(class = "sidebar-footer",
       div(class = "app-version", "v0.1 (beta)"),
       tags$a(href = "mailto:mjekel@uni-koeln.de?subject=Feedback: One-Group Binomial App",
-             class = "app-feedback-link", "Feedback"))
+             class = "app-feedback-link", "Feedback"),
+      tags$a(href = "https://github.com/marc-jekel/power", target = "_blank",
+             class = "app-feedback-link", icon("github")))
 
   ),
 
@@ -1874,7 +1876,7 @@ var ctx = overlay.getContext('2d');
           { text: 'The best thing about being a statistician is that you get to play in everyone&#39;s backyard.', author: 'John Tukey', emoji: '📊' },
           { text: 'An approximate answer to the right question is worth a great deal more than a precise answer to the wrong question.', author: 'John Tukey', emoji: '📊' },
           { text: 'To call in the statistician after the experiment is done may be no more than asking him to perform a post-mortem examination.', author: 'R.A. Fisher', emoji: '🔬' },
-          { text: 'In God we trust; all others must bring data.', author: 'W. Edwards Deming', emoji: '📈' },
+          { text: 'Statistics is the grammar of science.', author: 'Karl Pearson', emoji: '📖' },
           { text: 'The most exciting phrase in science is not &ldquo;Eureka!&rdquo; but &ldquo;That&#39;s funny&hellip;&rdquo;', author: 'Isaac Asimov', emoji: '🤔' },
           { text: 'The criterion of the scientific status of a theory is its falsifiability, or refutability, or testability.', author: 'Karl Popper', emoji: '🧪' },
           { text: 'Absence of evidence is not evidence of absence.', author: 'Carl Sagan', emoji: '🔭' },
@@ -1886,7 +1888,7 @@ var ctx = overlay.getContext('2d');
           { text: 'The unexamined life is not worth living.', author: 'Socrates', emoji: '🏛️' },
           { text: 'I think, therefore I am.', author: 'René Descartes', emoji: '🧠' },
           { text: 'Whereof one cannot speak, thereof one must be silent.', author: 'Ludwig Wittgenstein', emoji: '🤫' },
-          { text: 'Without music, life would be a mistake.', author: 'Friedrich Nietzsche', emoji: '🎵' },
+          { text: 'The purpose of computing is insight, not numbers.', author: 'Richard Hamming', emoji: '💻' },
           { text: 'Probability theory is nothing but common sense reduced to calculation.', author: 'Pierre-Simon Laplace', emoji: '🎲' },
           { text: 'Probability does not exist.', author: 'Bruno de Finetti', emoji: '🎲' },
           { text: 'It is a capital mistake to theorize before one has data.', author: 'Arthur Conan Doyle', emoji: '🔍' },
@@ -1896,7 +1898,7 @@ var ctx = overlay.getContext('2d');
           { text: 'The truth is rarely pure and never simple.', author: 'Oscar Wilde', emoji: '🌹' },
           { text: 'Extraordinary claims require extraordinary evidence.', author: 'Carl Sagan', emoji: '🌌' },
           { text: 'Entities should not be multiplied without necessity.', author: 'William of Ockham', emoji: '✂️' },
-          { text: 'The good thing about science is that it&#39;s true whether or not you believe in it.', author: 'Neil deGrasse Tyson', emoji: '🌍' },
+          { text: 'Measure what is measurable, and make measurable what is not so.', author: 'Galileo Galilei', emoji: '📏' },
           { text: 'Great spirits have always encountered violent opposition from mediocre minds.', author: 'Albert Einstein', emoji: '💫' }
         ];
         var q = quotes[Math.floor(Math.random() * quotes.length)];
