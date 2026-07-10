@@ -1,0 +1,5199 @@
+library(shiny)
+library(bslib)
+library(plotly)
+library(shinycssloaders)
+library(parallel)
+library(shinyjs)
+library(ggplot2)
+library(patchwork)
+library(ggtext)
+library(officer)
+library(flextable)
+
+paper_N <- 20
+
+fmt <- function(x, digits = 5,
+                small_cutoff = 0.001,
+                large_cutoff = 1e4) {
+
+  if (length(x) == 0 || is.na(x) || !is.finite(x)) return("—")
+
+  ax <- abs(x)
+  prefix <- if (x < 0) "-" else ""
+
+  sci <- function(val) {
+    s     <- formatC(val, format = "e", digits = 2)
+    parts <- strsplit(s, "e")[[1]]
+    mant  <- as.numeric(parts[1])
+    exp   <- as.integer(parts[2])
+    if (abs(mant) == 1) paste0(prefix, "10^", exp)
+    else                paste0(prefix, signif(mant, 3), " × 10^", exp)
+  }
+
+  if (ax > 0 && ax < small_cutoff) return(sci(ax))
+  if (ax >= large_cutoff)           return(sci(ax))
+
+  formatC(x, format = "f", digits = digits, drop0trailing = TRUE)
+}
+
+fmt_html <- function(...) {
+  HTML(gsub("10\\^(-?[0-9]+)", "10<sup>\\1</sup>", fmt(...)))
+}
+
+fmt_prob <- function(x, digits = 4) {
+  if (length(x) == 0 || is.na(x) || !is.finite(x)) return("—")
+  formatC(x, format = "f", digits = digits, drop0trailing = TRUE)
+}
+
+default_N_value <- function(r) {
+  if (r <= length(paper_N)) {
+    paper_N[r]
+  } else {
+    paper_N[length(paper_N)] + (r - length(paper_N)) * 20
+  }
+}
+
+clamp01 <- function(x) max(0, min(1, x))
+
+# Format a small positive number as 10^n or a×10^n (uses formatC to avoid log10 fp errors)
+nf_fmt_sep <- function(x) {
+  if (x <= 0) return("0")
+  if (x >= 0.001) return(as.character(signif(x, 3)))
+  s    <- formatC(x, format = "e", digits = 2)
+  parts <- strsplit(s, "e")[[1]]
+  mant  <- as.numeric(parts[1])
+  exp   <- as.integer(parts[2])
+  if (abs(mant) == 1) paste0("10^", exp) else paste0(signif(mant, 3), "×10^", exp)
+}
+# Format H₁ ref: if the sep would be lost in 4-sig-fig rounding, show "base±sep"
+nf_fmt_ref <- function(h1_ref, h0_ref = 0) {
+  if (is.na(h1_ref) || !is.finite(h1_ref)) return("—")
+  sep      <- h1_ref - h0_ref
+  abs_sep  <- abs(sep)
+  sep_sign <- if (sep >= 0) "+" else "−"
+  # Show compound form when sep would be lost in rounding, or when the reference
+  # is 0 (so the derived value looks like a raw tiny number instead of "0±sep")
+  use_compound <- abs_sep > 0 && (
+    isTRUE(signif(h1_ref, 4) == signif(h0_ref, 4)) ||
+    h0_ref == 0
+  )
+  if (use_compound) {
+    return(paste0(as.character(signif(h0_ref, 4)), sep_sign, nf_fmt_sep(abs_sep)))
+  }
+  if (h1_ref == 0) return("0")
+  abs_x <- abs(h1_ref)
+  if (abs_x >= 0.001 && abs_x < 10000) return(as.character(signif(h1_ref, 4)))
+  exp  <- floor(log10(abs_x))
+  mant <- signif(h1_ref / 10^exp, 3)
+  if (abs(mant) == 1) return(paste0(if (mant < 0) "−" else "", "10^", exp))
+  paste0(mant, "×10^", exp)
+}
+
+opposite_relation <- function(rel) {
+  if (identical(rel, "≤")) return("≥")
+  if (identical(rel, "≥")) return("≤")
+  "≥"
+}
+
+# Like %||% but also replaces NA and non-finite values with a default.
+safe_num <- function(x, default) {
+  if (is.null(x) || length(x) != 1L || is.na(x) || !is.finite(x)) default else x
+}
+
+shift_ref_by_wiggle <- function(ref, relation, offset) {
+  if (identical(relation, "≤")) return(clamp01(ref - offset))
+  if (identical(relation, "≥")) return(clamp01(ref + offset))
+  clamp01(ref)
+}
+
+# Prior probability of H_a under Uniform(0,1) prior on θ.
+# H_a: θ {rel} h1_ref.
+ha_prior_vol_one_group <- function(h1_ref, rel) {
+  if (is.na(h1_ref)) return(NA_real_)
+  if (identical(rel, "≥")) 1 - h1_ref
+  else                      h1_ref
+}
+
+exact_binom_power <- function(n = 5, p_true = .6, p0 = 0.5, alpha = 0.05,
+                              alternative = "greater") {
+  x <- 0:n
+  pvals <- if (alternative == "greater") {
+    pbinom(x - 1L, n, p0, lower.tail = FALSE)
+  } else {
+    pbinom(x, n, p0, lower.tail = TRUE)
+  }
+  sum(dbinom(x[pvals <= alpha], n, p_true))
+}
+
+bf_binom_analytic_one <- function(k, n, c = 0.5, dir = "leq") {
+  if (dir == "leq") {
+    return(pbeta(c, k + 1, n - k + 1) / c)
+  }
+  if (dir == "geq") {
+    return((1 - pbeta(c, k + 1, n - k + 1)) / (1 - c))
+  }
+  stop("dir must be 'leq' or 'geq'")
+}
+
+relation_to_dir <- function(rel) {
+  if (identical(rel, "≤")) return("leq")
+  if (identical(rel, "≥")) return("geq")
+  stop("Relation must be '≤' or '≥'")
+}
+
+bf_one_hypothesis <- function(k, n, boundary, relation) {
+  dir <- relation_to_dir(relation)
+  bf_binom_analytic_one(k = k, n = n, c = boundary, dir = dir)
+}
+
+# ---------------------------------------------------------------------------
+# Exact Bayes-factor distributions (no simulation).
+#
+# For sample size n and data-generating probability p_true, the count
+# k ~ Binomial(n, p_true), so there are exactly n + 1 possible outcomes, each
+# with known probability dbinom(k, n, p_true) and an analytically computable
+# log Bayes factor. That triple (k, weight, log BF) is the *exact* sampling
+# distribution of the log BF for a single prediction. For k independent
+# predictions, the joint log BF is the sum, whose distribution is the
+# convolution of the per-prediction distributions.
+# ---------------------------------------------------------------------------
+
+# Exact per-prediction distribution of log BFs over all binomial outcomes.
+single_pred_bf_atoms <- function(n, p_true, h0_ref, h0_relation, h1_ref, h1_relation) {
+  k  <- 0:n
+  w  <- dbinom(k, n, p_true)
+  bf_h0 <- bf_one_hypothesis(k, n, h0_ref, h0_relation)
+  bf_ha <- bf_one_hypothesis(k, n, h1_ref, h1_relation)
+
+  log_h0 <- ifelse(is.finite(bf_h0) & bf_h0 > 0, log(bf_h0), NA_real_)
+  log_ha <- ifelse(is.finite(bf_ha) & bf_ha > 0, log(bf_ha), NA_real_)
+  log_ratio <- ifelse(is.finite(log_h0) & is.finite(log_ha), log_ha - log_h0, NA_real_)
+
+  list(k = k, w = w,
+       bf_h0 = bf_h0, bf_ha = bf_ha,
+       bf_ratio = ifelse(is.finite(log_ratio), exp(log_ratio), NA_real_),
+       log_h0 = log_h0, log_ha = log_ha, log_ratio = log_ratio)
+}
+
+# Conditional mean of a quantity given validity: E[value | valid] using weights.
+atom_mean <- function(value, w) {
+  ok <- is.finite(value)
+  if (!any(ok)) return(NA_real_)
+  sum(value[ok] * w[ok]) / sum(w[ok])
+}
+
+# Cumulative convolution of per-prediction log-BF distributions.
+# `values` / `weights` are lists (one entry per prediction) of the valid atoms
+# of one quantity (e.g. log BF Ha), already restricted to finite values.
+# Returns, for each c = 1..K, the distribution of the sum over predictions 1..c
+# as list(off, pmf, h): value of bin i is (off + i - 1) * h.
+# Linear convolution via FFT, padded to a 5-smooth length so the transform
+# stays fast (stats::convolve pads to nx+ny-1, which can land on a large prime
+# and make the FFT pathologically slow for wide grids).
+fft_convolve <- function(a, b) {
+  n  <- length(a) + length(b) - 1L
+  nf <- nextn(n, c(2L, 3L, 5L))
+  r  <- Re(fft(fft(c(a, numeric(nf - length(a)))) *
+              fft(c(b, numeric(nf - length(b)))), inverse = TRUE)) / nf
+  r[seq_len(n)]
+}
+
+bf_conv_cumulative <- function(values, weights, h = 0.01) {
+  K <- length(values)
+  out <- vector("list", K)
+
+  to_dense <- function(v, wt) {
+    if (length(v) == 0) return(list(off = 0L, pmf = 1))  # degenerate: mass at 0
+    # Drop negligible-probability atoms: extreme binomial counts carry tiny
+    # weight but huge |log BF|, which would needlessly bloat the grid. Their
+    # mass is < ~1e-12 so prop/median are unaffected (means use the full set).
+    keep <- wt >= 1e-12 * sum(wt)
+    v <- v[keep]; wt <- wt[keep]
+    idx <- round(v / h)
+    off <- min(idx)
+    pmf <- numeric(max(idx) - off + 1L)
+    ag  <- tapply(wt / sum(wt), idx - off + 1L, sum)
+    pmf[as.integer(names(ag))] <- as.numeric(ag)
+    list(off = off, pmf = pmf)
+  }
+
+  cur <- to_dense(values[[1]], weights[[1]])
+  out[[1]] <- list(off = cur$off, pmf = cur$pmf, h = h)
+
+  if (K >= 2) {
+    for (c in 2:K) {
+      nxt <- to_dense(values[[c]], weights[[c]])
+      cur <- list(
+        off = cur$off + nxt$off,
+        # FFT-based convolution can introduce tiny negative round-off; clamp.
+        pmf = pmax(fft_convolve(cur$pmf, nxt$pmf), 0)
+      )
+      out[[c]] <- list(off = cur$off, pmf = cur$pmf, h = h)
+    }
+  }
+  out
+}
+
+# Helpers to read summaries off a convolved distribution.
+conv_values <- function(d) (d$off + seq_along(d$pmf) - 1L) * d$h
+conv_prop_above <- function(d, log_thr) {
+  s <- sum(d$pmf)
+  if (s <= 0) return(NA_real_)
+  sum(d$pmf[conv_values(d) > log_thr]) / s
+}
+conv_weighted_median <- function(d) {
+  v <- conv_values(d)
+  o <- order(v)
+  cs <- cumsum(d$pmf[o]) / sum(d$pmf)
+  v[o][which(cs >= 0.5)[1]]
+}
+# Display draws from a convolved distribution (for the violin/box plot only).
+conv_sample <- function(d, n_draw) {
+  pmf <- pmax(d$pmf, 0)
+  if (n_draw <= 0 || sum(pmf) <= 0) return(numeric(0))
+  idx <- sample.int(length(pmf), size = n_draw, replace = TRUE, prob = pmf / sum(pmf))
+  (d$off + idx - 1L) * d$h + runif(n_draw, -d$h / 2, d$h / 2)
+}
+
+make_wiggle_hint <- function(relation, offset) {
+  op_symbol <- if (identical(relation, "≥")) "+" else "−"
+  div(class = "wiggle-pill",
+      title = "Minimum required separation between H_A and H_0 (set in sidebar)",
+      HTML(paste0("H₀ = H<sub>A</sub> ", op_symbol, " ", fmt(offset))))
+}
+
+metric_tile <- function(label, value, accent = "neutral") {
+  div(
+    class = paste("metric-tile", paste0("metric-", accent)),
+    div(class = "metric-label", HTML(label)),
+    div(class = "metric-value", value)
+  )
+}
+
+make_bf_summary_table <- function(mean_bf_h0, mean_bf_ha, mean_bf_ratio,
+                                  median_bf_h0, median_bf_ha, median_bf_ratio,
+                                  joint = FALSE) {
+  lbl_h0  <- if (joint) "BF(jH<sub>0</sub> vs UBM)" else "BF(H<sub>0</sub> vs UBM)"
+  lbl_ha  <- if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)"
+  lbl_rat <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)"
+  tags$table(
+    class = "bf-summary-table",
+    tags$thead(
+      tags$tr(
+        tags$th("Bayes factors"),
+        tags$th("Mean"),
+        tags$th("Median")
+      )
+    ),
+    tags$tbody(
+      tags$tr(
+        tags$td(HTML(lbl_h0)),
+        tags$td(fmt_html(mean_bf_h0)),
+        tags$td(fmt_html(median_bf_h0))
+      ),
+      tags$tr(
+        tags$td(tags$strong(HTML(lbl_ha))),
+        tags$td(tags$strong(fmt_html(mean_bf_ha))),
+        tags$td(tags$strong(fmt_html(median_bf_ha)))
+      ),
+      tags$tr(
+        tags$td(HTML(lbl_rat)),
+        tags$td(fmt_html(mean_bf_ratio)),
+        tags$td(fmt_html(median_bf_ratio))
+      )
+    )
+  )
+}
+
+make_card <- function(id_prefix, title,
+                      h1_value,
+                      h1_relation, h1_boundary,
+                      offset = 0.000001,
+                      power_value = NA_real_,
+                      mean_bf_h0 = NA_real_,
+                      mean_bf_ha = NA_real_,
+                      mean_bf_ratio = NA_real_,
+                      median_bf_h0 = NA_real_,
+                      median_bf_ha = NA_real_,
+                      median_bf_ratio = NA_real_,
+                      prop_above_threshold = NA_real_,
+                      prop_above_threshold_ratio = NA_real_,
+                      pa_bf_type = "ha_vs_ubm",
+                      n_conditions = 1,
+                      bf_threshold = 10) {
+
+  # H₀ shares the same reference θ₀ as the H<sub>A</sub> input; H<sub>A</sub> = θ₀+ε in computation
+  h0_relation <- if (identical(h1_relation, "≥")) "≤" else "≥"
+  h0_boundary <- h1_boundary   # H₀: θ ≤ θ₀ (same reference value as entered)
+
+  use_ratio_pa <- identical(pa_bf_type, "ha_vs_h0")
+  bf_label <- if (use_ratio_pa) {
+    if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs H<sub>0</sub>) > ", fmt_prob(bf_threshold))
+    else                   paste0("Probability BF(jH<sub>A</sub> vs jH<sub>0</sub>) > ", fmt_prob(bf_threshold))
+  } else {
+    if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs UBM) > ", fmt_prob(bf_threshold))
+    else                   paste0("Probability BF(jH<sub>A</sub> vs UBM) > ", fmt_prob(bf_threshold))
+  }
+  bf_val <- if (use_ratio_pa) prop_above_threshold_ratio else prop_above_threshold
+
+  card(
+    class = "scenario-card",
+    div(class = "card-accent-line"),
+    card_header(
+      class = "scenario-card-header",
+      div(class = "scenario-card-title", title)
+    ),
+
+    div(
+      class = "card-hyp-badge",
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "Assumed"),
+        tags$span(class = "card-hyp-val", HTML(paste0(" θ<sub>A</sub>=", fmt_prob(h1_value))))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", HTML("H<sub>A</sub>")),
+        tags$span(class = "card-hyp-val", paste0(" θ ", h1_relation, " ", nf_fmt_ref(shift_ref_by_wiggle(h1_boundary, h1_relation, offset), h0_boundary)))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "H₀"),
+        tags$span(class = "card-hyp-val", paste0(" θ ", h0_relation, " ", nf_fmt_ref(h0_boundary, h1_boundary)))
+      )
+    ),
+
+    div(
+      class = "metric-grid",
+      metric_tile("Conventional power", fmt_prob(power_value), "blue"),
+      metric_tile(bf_label, fmt_prob(bf_val), "green")
+    ),
+
+    div(
+      class = "card-section card-table-section",
+      div(class = "card-section-title",
+          if (n_conditions > 1) "Joint Bayes factors" else "Bayes factors"),
+      make_bf_summary_table(
+        mean_bf_h0 = mean_bf_h0,
+        mean_bf_ha = mean_bf_ha,
+        mean_bf_ratio = mean_bf_ratio,
+        median_bf_h0 = median_bf_h0,
+        median_bf_ha = median_bf_ha,
+        median_bf_ratio = median_bf_ratio,
+        joint = n_conditions > 1
+      )
+    ),
+
+    div(
+      class = "card-button-row",
+      actionButton(
+        inputId = paste0(id_prefix, "_show_sims"),
+        label = tagList(icon("table"), " Show outcome distribution"),
+        class = "btn btn-outline-secondary btn-sm card-btn"
+      ),
+      actionButton(
+        inputId = paste0(id_prefix, "_show_hist"),
+        label = tagList(icon("chart-column"), " Show BF boxplot"),
+        class = "btn btn-outline-secondary btn-sm card-btn"
+      )
+    )
+  )
+}
+
+ui <- page_sidebar(
+  title = NULL,
+  useShinyjs(),
+
+  sidebar = sidebar(
+
+    uiOutput("all_warnings_ui"),
+    numericInput("n_cols", "Number of predictions (k)", value = 3, min = 1, max = 30),
+
+    conditionalPanel(
+      condition = "input.main_tabs === 'hypotheses'",
+      div(class = "sidebar-divider"),
+      div(class = "sidebar-section-title", "Set all"),
+      numericInput("set_all_h1_value", "θ_A", value = 0.6, min = 0, max = 1, step = 0.01),
+      div(style = "display:flex; gap:8px; align-items:flex-end;",
+        div(style = "flex:1;",
+          selectInput("set_all_h1_relation", HTML("H<sub>A</sub> ineq."), choices = c("≤", "≥"), selected = "≥")),
+        div(style = "flex:2;",
+          numericInput("set_all_h1_ref", HTML("H<sub>A</sub> ref. (θ<sub>0</sub>)"), value = 0.5, min = 0, max = 1, step = 0.000001))
+      ),
+      numericInput("h1_wiggle", HTML("Minimum separation ε between H<sub>A</sub> and H<sub>0</sub>"),
+                   value = 0.000001, min = 0.000001, max = 1, step = 0.000001)
+    ),
+
+    conditionalPanel(
+      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size'",
+      div(class = "sidebar-divider"),
+      div(class = "sidebar-section-title", "Inference"),
+      div(style = "display:flex; gap:8px; align-items:flex-end;",
+        div(style = "flex:1;",
+          numericInput("bf_threshold", "BF evidence threshold τ", value = 10, min = 0.000001, step = 0.1)
+        ),
+        div(style = "flex:1;",
+          numericInput("alpha", "Type I error rate (α)", value = 0.05, min = 0.000001, max = 1, step = 0.001)
+        )
+      ),
+      checkboxInput("use_bonferroni", "Bonferroni correction", value = FALSE),
+      uiOutput("nf_ha_vol_ui"),
+
+      div(class = "sidebar-divider")
+    ),
+
+    conditionalPanel(
+      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size'",
+      div(class = "sidebar-section-title", "Advanced"),
+      checkboxInput("use_parallel", tagList(icon("microchip"), HTML(" Parallelization<br>(multi-core)")), value = FALSE),
+      div(class = "sidebar-note",
+          "Uses several CPU cores across scenarios. Helps most with 8+ scenarios. With fewer scenarios the forking overhead may exceed the benefit. Disable on servers where forking is not supported."),
+      selectInput(
+        "conv_h",
+        "Convolution bin size (h)",
+        choices = c(
+          "0.05 - fast, coarse"  = "0.05",
+          "0.02 - balanced"      = "0.02",
+          "0.01 - default"       = "0.01",
+          "0.005 - fine"         = "0.005",
+          "0.002 - very fine"    = "0.002"
+        ),
+        selected = "0.01"
+      ),
+      div(class = "sidebar-note",
+          "Bin width for discretising log-BF distributions before convolution."),
+
+      div(class = "sidebar-divider")
+    ),
+
+    conditionalPanel(
+      condition = "input.main_tabs !== 'power_analysis' && input.main_tabs !== 'sample_size'",
+      div(class = "sidebar-divider")
+    ),
+    div(class = "sidebar-section-title", "Session"),
+    div(class = "session-btn-group",
+      downloadButton("save_session", "Save", class = "btn-session-save"),
+      div(class = "session-restore-wrap",
+        fileInput("restore_session", NULL, accept = ".rds", width = "100%",
+                  buttonLabel = tagList(icon("upload"), " Restore"),
+                  placeholder = ""))),
+
+    div(class = "sidebar-footer",
+      div(class = "app-version", "v0.1 (beta)"),
+      tags$a(href = "mailto:mjekel@uni-koeln.de?subject=Feedback: One-Group Binomial App",
+             class = "app-feedback-link", "Feedback"))
+
+  ),
+
+  tags$head(
+    tags$link(rel = "preconnect", href = "https://fonts.googleapis.com"),
+    tags$link(rel = "preconnect", href = "https://fonts.gstatic.com", crossorigin = ""),
+    tags$link(
+      rel = "stylesheet",
+      href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    ),
+    tags$style(HTML("
+:root {
+  --bg: #f6f8f8;
+  --card: #ffffff;
+  --line: #e7ebee;
+  --line-soft: #eef1f3;
+  --text: #1f2a37;
+  --muted: #6b7785;
+  --ink: #0f1f1c;
+  --teal: #0f766e;
+  --teal-strong: #0c5f59;
+  --teal-soft: #f0faf7;
+  --teal-line: #cfe9e2;
+  --neutral-soft: #f5f7f8;
+  --radius: 12px;
+  --radius-sm: 9px;
+}
+
+* {
+  font-family: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Tighten the gap between the sidebar and the card content */
+.bslib-sidebar-layout > .main,
+.bslib-page-sidebar > .main,
+.bslib-sidebar-layout .main {
+  padding: 0.7rem 1rem 0.7rem 0.9rem !important;
+}
+
+.dashboard-shell,
+.scroll-row {
+  padding-left: 0 !important;
+}
+
+/* ---------- Modal backdrop ---------- */
+.modal-backdrop {
+  opacity: 0.85 !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* ---------- Sidebar ---------- */
+.sidebar,
+.bslib-sidebar-layout > .sidebar,
+.bslib-sidebar-layout > .sidebar > .sidebar-content {
+  background: #e2e8f0 !important;
+  border-right: 1px solid var(--line);
+}
+.bslib-sidebar-layout > .sidebar > .sidebar-content {
+  gap: 0 !important;
+  padding-top: 0.6rem !important;
+  padding-bottom: 0.6rem !important;
+}
+
+.sidebar .shiny-input-container,
+.sidebar .form-group,
+.sidebar .mb-3 {
+  margin-bottom: 0.2rem !important;
+}
+.sidebar .shiny-panel-conditional {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.sidebar label {
+  margin-bottom: 0.1rem !important;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sidebar .form-control,
+.sidebar .form-select {
+  height: 32px !important;
+  padding: 3px 9px !important;
+  font-size: 0.87rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sidebar-section-title {
+  font-size: 0.68rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #9aa6b2;
+  font-weight: 700;
+  margin-top: 0;
+  margin-bottom: 0.22rem;
+}
+
+.sidebar-sublabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 0.3rem;
+  margin-bottom: 0.1rem;
+}
+
+.sidebar-divider {
+  height: 2px;
+  background: #ffffff;
+  margin: 0.55rem 0;
+  opacity: 0.7;
+}
+
+.sidebar-micro-gap {
+  height: 0.3rem;
+}
+
+.sidebar-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.sidebar-row > div {
+  min-width: 0;
+}
+.sidebar-col        { flex: 1; }
+.sidebar-col-narrow { flex: 0 0 60px; }
+
+.sidebar-note {
+  font-size: 0.71rem;
+  line-height: 1.3;
+  color: #9aa6b2;
+  margin-top: 0.2rem;
+}
+
+.stale-warning {
+  font-size: 0.72rem;
+  color: #b45309;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  margin-top: 3px;
+  animation: blink5 2.5s step-start 1 forwards;
+}
+.stale-warning .fa,
+.stale-warning .fas {
+  color: #b45309 !important;
+  opacity: 1 !important;
+  font-size: 0.75rem;
+}
+@keyframes blink5 {
+  0%,20%,40%,60%,80% { opacity: 0; }
+  10%,30%,50%,70%,90%,100% { opacity: 1; }
+}
+@keyframes blink3 {
+  0%,16%,33% { opacity: 0; }
+  10%,25%,42%,100% { opacity: 1; }
+}
+.tau-warning {
+  animation: blink5 2.5s step-start 1 forwards;
+}
+.wrong-side-warning {
+  animation: blink5 2.5s step-start 1 forwards;
+}
+
+.sidebar-btn,
+.sidebar-btn-primary {
+  width: 100%;
+  border-radius: var(--radius-sm) !important;
+  font-weight: 600 !important;
+  text-align: left !important;
+  transition: background 0.15s ease, border-color 0.15s ease,
+              color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sidebar-btn {
+  background: #f8fafc !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+}
+.sidebar-btn:hover {
+  border-color: var(--teal-line) !important;
+  color: var(--teal-strong) !important;
+  background: var(--teal-soft) !important;
+  box-shadow: 0 1px 4px rgba(15,118,110,0.10) !important;
+}
+.sidebar-btn:active {
+  background: #d1fae5 !important;
+  box-shadow: inset 0 1px 3px rgba(15,118,110,0.15) !important;
+}
+
+.sidebar-btn .fa,
+.sidebar-btn .fas,
+.sidebar-btn .far {
+  width: 1.1em;
+  text-align: center;
+  margin-right: 0.45em;
+  opacity: 0.65;
+  transition: opacity 0.15s ease;
+}
+.sidebar-btn:hover .fa,
+.sidebar-btn:hover .fas,
+.sidebar-btn:hover .far {
+  opacity: 1;
+}
+
+.sidebar-btn-primary {
+  background: var(--teal) !important;
+  border: 1px solid var(--teal) !important;
+  color: #fff !important;
+  box-shadow: 0 1px 5px rgba(15,118,110,0.25);
+}
+.sidebar-btn-primary:hover {
+  background: #0d6b63 !important;
+  box-shadow: 0 2px 8px rgba(15,118,110,0.35) !important;
+}
+.sidebar-btn-primary .fa,
+.sidebar-btn-primary .fas {
+  width: 1.1em;
+  text-align: center;
+  margin-right: 0.45em;
+  opacity: 0.85;
+}
+
+/* ---------- Focus rings (teal) ---------- */
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--teal) !important;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
+}
+
+.btn:focus,
+.btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18) !important;
+}
+
+/* ---------- Dashboard header ---------- */
+.dashboard-shell {
+  padding-top: 0.15rem;
+}
+
+.dashboard-header {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: none;
+  padding: 1.1rem 1.2rem 1rem 1.2rem;
+  margin-bottom: 0.95rem;
+}
+.dashboard-header-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-version {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bs-light, #f3f4f6);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+}
+.app-feedback-link {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bs-light, #f3f4f6);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+  text-decoration: none;
+}
+.app-feedback-link:hover {
+  color: #0f766e;
+  border-color: #0f766e;
+  background: #f0fdf9;
+  text-decoration: none;
+}
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 0.6rem;
+}
+.session-btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.btn-session-save {
+  width: 100%;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-align: left;
+}
+.btn-session-save:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+.btn-session-save:disabled, .btn-session-save[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.session-restore-wrap { margin: 0; }
+.session-restore-wrap .form-group { margin-bottom: 0; }
+.session-restore-wrap .input-group {
+  display: block;
+}
+.session-restore-wrap .input-group-btn {
+  display: block;
+  width: 100%;
+}
+.session-restore-wrap .input-group-btn .btn {
+  width: 100%;
+  font-size: 11.5px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-align: left;
+}
+.session-restore-wrap .input-group-btn .btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+.session-restore-wrap .form-control {
+  display: none;
+}
+/* ---------- Easter egg ---------- */
+#easter-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -44%) scale(0.96);
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 16px;
+  padding: 28px 36px;
+  font-size: 1.05rem;
+  line-height: 1.7;
+  color: #374151;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.22);
+  z-index: 9999;
+  max-width: 480px;
+  width: 90%;
+  opacity: 0;
+  transition: opacity 0.35s, transform 0.35s;
+  pointer-events: none;
+}
+#easter-toast.swiftie-toast-show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.dashboard-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin-bottom: 0.18rem;
+}
+
+.dashboard-subtitle {
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin-bottom: 0.85rem;
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(110px, 1fr));
+  gap: 0.6rem;
+}
+
+.summary-pill {
+  background: var(--neutral-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.78rem;
+  box-shadow: none;
+}
+
+.summary-pill-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #9aa6b2;
+  font-weight: 700;
+  margin-bottom: 0.18rem;
+}
+
+.summary-pill-value {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ---------- Row layout ---------- */
+.row-container {
+  display: flex;
+  gap: 0.85rem;
+  margin-bottom: 0.95rem;
+  align-items: flex-start;
+}
+
+/* Narrow left column holding the N input, total, and Show-plot button */
+.row-side {
+  flex: 0 0 178px;
+  width: 178px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.n-input {
+  width: 100%;
+}
+
+.n-input .form-control {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  box-shadow: none !important;
+}
+
+.n-input .control-label {
+  white-space: normal !important;
+  line-height: 1.18 !important;
+  font-size: 0.77rem !important;
+  color: var(--muted) !important;
+  font-weight: 600 !important;
+}
+
+.n-total-display {
+  width: 100%;
+}
+
+.row-controls {
+  width: 100%;
+}
+
+.row-controls .btn {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--text);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.row-controls .btn:hover {
+  border-color: var(--teal-line);
+  color: var(--teal-strong);
+  background: var(--teal-soft);
+}
+
+.scroll-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 300px;
+  gap: 0.85rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 0;
+  padding-bottom: 12px;
+  align-items: start !important;
+}
+
+.scroll-row::-webkit-scrollbar {
+  height: 9px;
+}
+.scroll-row::-webkit-scrollbar-track {
+  background: var(--line-soft);
+  border-radius: 999px;
+}
+.scroll-row::-webkit-scrollbar-thumb {
+  background: #cdd6dd;
+  border-radius: 999px;
+}
+.scroll-row::-webkit-scrollbar-thumb:hover {
+  background: #b6c1c9;
+}
+
+/* ---------- Scenario cards ---------- */
+.scenario-card {
+  background: var(--card);
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none;
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.15s ease;
+}
+.scenario-card:hover {
+  border-color: #d6dde2 !important;
+}
+
+.card-accent-line {
+  height: 3px;
+  background: var(--teal);
+}
+
+.scenario-card-header {
+  background: #ffffff;
+  border-bottom: 1px solid var(--line);
+  padding: 0.85rem 1rem !important;
+}
+
+.scenario-card-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+.card-body {
+  padding: 0.9rem 0.95rem 0.95rem 0.95rem !important;
+}
+
+.card-section {
+  margin-bottom: 0.8rem;
+  padding: 0.72rem 0.78rem;
+  background: var(--neutral-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.card-section-title {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #9aa6b2;
+  font-weight: 700;
+  margin-bottom: 0.52rem;
+}
+
+.input-one-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.64rem;
+}
+
+.input-stack .control-label,
+.hyp-row .control-label {
+  white-space: normal !important;
+  line-height: 1.18 !important;
+  font-size: 0.77rem !important;
+  color: var(--muted) !important;
+  font-weight: 600 !important;
+}
+
+.input-stack .form-control,
+.hyp-row .form-control,
+.hyp-row .form-select {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: none !important;
+}
+
+.hyp-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 0.64rem;
+  align-items: start;
+  margin-bottom: 0.5rem;
+}
+.hyp-row:last-child {
+  margin-bottom: 0;
+}
+
+.wiggle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.2rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: 0.67rem;
+  font-weight: 600;
+  border: 1px solid var(--teal-line);
+}
+
+/* ---------- Metric tiles ---------- */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+
+.metric-tile {
+  border-radius: var(--radius-sm);
+  padding: 0.66rem 0.7rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  min-height: 80px;
+}
+
+.metric-blue {
+  background: var(--teal-soft);
+  border-color: var(--teal-line);
+}
+.metric-green {
+  background: var(--neutral-soft);
+  border-color: var(--line);
+}
+.metric-amber {
+  background: var(--neutral-soft);
+  border-color: var(--line);
+}
+.metric-neutral {
+  background: var(--neutral-soft);
+  border-color: var(--line);
+}
+
+.metric-blue .metric-value {
+  color: var(--teal-strong);
+}
+
+.metric-label {
+  font-size: 0.66rem;
+  color: var(--muted);
+  font-weight: 700;
+  line-height: 1.12;
+  margin-bottom: 0.26rem;
+}
+
+.metric-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ---------- BF summary table ---------- */
+.table-shell {
+  padding: 0;
+  background: transparent;
+  border: none;
+  margin-bottom: 0.75rem;
+}
+
+.bf-summary-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.74rem;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.bf-summary-table thead th {
+  background: var(--neutral-soft);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.bf-summary-table th,
+.bf-summary-table td {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 7px 6px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.bf-summary-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.bf-summary-table tbody tr:nth-child(2) td {
+  background: var(--teal-soft);
+}
+
+.bf-summary-table th:first-child,
+.bf-summary-table td:first-child {
+  text-align: left;
+  font-weight: 600;
+  width: 38%;
+}
+
+/* ---------- Card buttons ---------- */
+.card-button-row {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.card-btn {
+  flex: 1 1 0;
+  border-radius: var(--radius-sm) !important;
+  font-weight: 600 !important;
+  border: 1px solid var(--line) !important;
+  background: #fff !important;
+  color: var(--text) !important;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.card-btn:hover {
+  border-color: var(--teal-line) !important;
+  color: var(--teal-strong) !important;
+  background: var(--teal-soft) !important;
+}
+
+/* ---------- Centered computing overlay ---------- */
+#computing-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  align-items: center;
+  justify-content: center;
+}
+#computing-overlay.active {
+  display: flex;
+}
+.computing-card {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(15,23,42,0.22);
+  padding: 36px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  min-width: 320px;
+  max-width: 480px;
+  text-align: center;
+}
+@keyframes overlay-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.computing-ring {
+  width: 52px; height: 52px;
+  border: 5px solid #e2e8f0;
+  border-top-color: var(--accent, #0ea5e9);
+  border-radius: 50%;
+  animation: overlay-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+.computing-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+}
+.computing-sub {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+.computing-progress-wrap {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.computing-progress-bar {
+  height: 100%;
+  background: var(--accent, #0ea5e9);
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+.computing-progress-bar.indeterminate {
+  width: 40% !important;
+  animation: prog-slide 1.2s ease-in-out infinite;
+}
+.computing-progress-wrap:has(.indeterminate) {
+  display: none;
+}
+@keyframes prog-slide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+.computing-step {
+  font-size: 12px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+  min-height: 16px;
+}
+
+/* ---------- Notification spinner (legacy, kept for safety) ---------- */
+@keyframes notif-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.notif-spinner {
+  display: inline-block;
+  width: 13px; height: 13px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: notif-spin 0.75s linear infinite;
+  vertical-align: middle;
+  margin-right: 7px;
+  flex-shrink: 0;
+}
+.notif-body {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+/* ---------- Apply-to-all box ---------- */
+.apply-all-box {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  width: fit-content;
+}
+.apply-all-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9ca3af;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.apply-all-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: nowrap;
+}
+.apply-all-row:last-child { margin-bottom: 0; }
+.apply-all-row .form-group { margin-bottom: 0 !important; }
+.apply-all-divider {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 10px 0;
+}
+.apply-all-btn {
+  white-space: nowrap;
+  margin-bottom: 1px;
+}
+
+/* ---------- Hypothesis tab ---------- */
+.hyp-tab-shell { max-width: 1100px; }
+.hyp-table-box {
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.hyp-tab-shell table tbody tr:hover { background: #eef2f7; }
+.hyp-tab-shell table th, .hyp-tab-shell table td { border-bottom: 1px solid #e2e8f0; }
+
+/* ---------- Card hypothesis badge ---------- */
+.card-hyp-badge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 6px 12px 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e9eef2;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.card-hyp-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.card-hyp-val {
+  font-family: monospace;
+  color: #1e293b;
+  font-size: 12px;
+}
+.card-hyp-sep {
+  color: #cbd5e1;
+}
+
+/* ---------- Modals ---------- */
+.modal-content {
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 48px rgba(15, 31, 28, 0.14);
+}
+
+.modal-header {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-title {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ---------- Alerts ---------- */
+.alert {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+.alert-info {
+  background: var(--teal-soft);
+  border-color: var(--teal-line);
+  color: var(--teal-strong);
+}
+.alert-warning {
+  background: #fff8ec;
+  border-color: #f1e0bf;
+  color: #8a6312;
+}
+.results-empty-state {
+  padding: 28px 24px;
+  color: var(--teal-strong);
+  background: var(--teal-soft);
+  border: 1px solid var(--teal-line);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+/* consistent gap between tab bar and content across all panels */
+.tab-content > .tab-pane { padding-top: 14px; }
+
+
+.power-controls { margin-bottom: 12px; }
+.power-controls-row1 {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.power-controls-row1 .btn, .power-controls-row1 .btn-sm {
+  white-space: nowrap;
+}
+.power-controls-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.scenarios-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scenarios-inline .form-group { margin-bottom: 0 !important; }
+.scenarios-inline span {
+  color: #6b7280;
+  font-size: 13px;
+  white-space: nowrap;
+}
+a.btn.disabled, a.btn[disabled] {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.btn-sep {
+  width: 1px;
+  height: 20px;
+  background: #d1d5db;
+  flex-shrink: 0;
+  margin: 0 3px;
+}
+
+.js-plotly-plot .plotly .modebar {
+  background: rgba(255,255,255,0.6) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+@media (max-width: 1200px) {
+  .summary-strip {
+    grid-template-columns: repeat(2, minmax(110px, 1fr));
+  }
+}
+
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type=number] {
+  -moz-appearance: textfield;
+}
+    ")),
+    tags$script(HTML("
+      window.syncedScrollLeft = 0;
+      window.isSyncingScroll = false;
+
+      function getScrollRows() {
+        return document.querySelectorAll('.scroll-row');
+      }
+
+      function saveScrollPosition() {
+        const rows = getScrollRows();
+        if (!rows.length) return;
+        for (const row of rows) {
+          if (row.scrollLeft !== 0) {
+            window.syncedScrollLeft = row.scrollLeft;
+            return;
+          }
+        }
+      }
+
+      function restoreScrollPosition() {
+        const rows = getScrollRows();
+        rows.forEach(function(row) {
+          row.scrollLeft = window.syncedScrollLeft || 0;
+        });
+      }
+
+      document.addEventListener('scroll', function(e) {
+        const target = e.target;
+        if (!target.classList || !target.classList.contains('scroll-row')) return;
+        if (window.isSyncingScroll) return;
+
+        window.isSyncingScroll = true;
+        window.syncedScrollLeft = target.scrollLeft;
+
+        document.querySelectorAll('.scroll-row').forEach(function(row) {
+          if (row !== target) row.scrollLeft = window.syncedScrollLeft;
+        });
+
+        window.isSyncingScroll = false;
+      }, true);
+
+      document.addEventListener('input', function(e) {
+        if (e.target.closest('.scroll-row') || e.target.closest('.card') || e.target.closest('.sidebar')) {
+          saveScrollPosition();
+        }
+      }, true);
+
+      document.addEventListener('change', function(e) {
+        if (e.target.closest('.scroll-row') || e.target.closest('.card') || e.target.closest('.sidebar')) {
+          saveScrollPosition();
+          setTimeout(restoreScrollPosition, 0);
+          setTimeout(restoreScrollPosition, 50);
+          setTimeout(restoreScrollPosition, 150);
+        }
+      }, true);
+
+      document.addEventListener('click', function(e) {
+        if (e.target.closest('.btn')) {
+          saveScrollPosition();
+          setTimeout(restoreScrollPosition, 0);
+          setTimeout(restoreScrollPosition, 50);
+          setTimeout(restoreScrollPosition, 150);
+        }
+      }, true);
+
+    "))
+  ),
+
+
+  # ---------- Easter egg: cursor party trail after confetti ----------
+  tags$style(HTML("
+@keyframes egg-sparkle-fade {
+  from { opacity: 0.9; transform: scale(1); }
+  to   { opacity: 0;   transform: scale(0); }
+}
+.egg-trail-dot {
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 99999;
+  animation: egg-sparkle-fade 0.7s ease-out forwards;
+}
+.tau-shake {
+  animation: tau-shake 0.45s ease;
+}
+@keyframes tau-shake {
+  0%,100% { transform: translateX(0); }
+  15%      { transform: translateX(-6px); }
+  35%      { transform: translateX(6px); }
+  55%      { transform: translateX(-5px); }
+  75%      { transform: translateX(4px); }
+}
+.tau-ghost {
+  position: fixed;
+  font-size: 0.75rem;
+  color: #9f1239;
+  font-style: italic;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 10000;
+  opacity: 0;
+  transition: opacity 0.25s;
+  background: #fff1f2;
+  border: 1px solid #fda4af;
+  border-radius: 6px;
+  padding: 5px 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+}
+.tau-ghost.tau-ghost-show { opacity: 1; }
+  ")),
+  tags$script(HTML("
+(function() {
+  var TRAIL_COLORS = ['#f43f5e','#fb923c','#facc15','#4ade80','#38bdf8','#818cf8','#e879f9'];
+  var trailActive = false, trailTimer;
+
+  // expose activateTrail so dismiss() can call it
+  window._eggActivateTrail = function() {
+    if (trailActive) return;
+    trailActive = true;
+    clearTimeout(trailTimer);
+    trailTimer = setTimeout(function() { trailActive = false; }, 30000);
+  };
+
+  document.addEventListener('mousemove', function(e) {
+    if (!trailActive) return;
+    var dot = document.createElement('div');
+    dot.className = 'egg-trail-dot';
+    var size = 5 + Math.random() * 7;
+    dot.style.cssText = [
+      'width:' + size + 'px',
+      'height:' + size + 'px',
+      'left:' + (e.clientX - size/2) + 'px',
+      'top:' + (e.clientY - size/2) + 'px',
+      'background:' + TRAIL_COLORS[Math.floor(Math.random()*TRAIL_COLORS.length)]
+    ].join(';');
+    document.body.appendChild(dot);
+    setTimeout(function() { dot.remove(); }, 750);
+  });
+
+  // --- tau shake ---
+
+  var shakeRules = [
+    { id: 'bf_threshold', check: function(v) { return v < 1; },
+      msg: 'τ < 1 means evidence against Hₐ — try 3, 6, or 10' },
+    { id: 'n_cols', check: function(v) { return v < 1 || !Number.isInteger(v); },
+      msg: 'Number of predictions must be a whole number ≥ 1' },
+    { id: 'n_rows', check: function(v) { return v < 1 || !Number.isInteger(v); },
+      msg: 'Number of scenarios must be a whole number ≥ 1' },
+    { id: 'alpha', check: function(v) { return v <= 0 || v >= 1; },
+      msg: 'α must be between 0 and 1 (e.g. 0.05)' },
+    { pattern: /^hyp_h1_ref_\\d+$/, check: function(v) { return v < 0 || v > 1; },
+      msg: 'θ₀ must be between 0 and 1' },
+    { pattern: /^hyp_p_true_\\d+$/, check: function(v) { return v < 0 || v > 1; },
+      msg: 'Assumed θ_A must be between 0 and 1' },
+    { id: 'set_all_h1_ref', check: function(v) { return v < 0 || v > 1; },
+      msg: 'θ₀ must be between 0 and 1' },
+    { id: 'set_all_h1_value', check: function(v) { return v < 0 || v > 1; },
+      msg: 'θ_A must be between 0 and 1' }
+  ];
+  var ghosts = {};
+  function getGhost(rule) {
+    if (ghosts[rule.id]) return ghosts[rule.id];
+    var g = document.createElement('div');
+    g.className = 'tau-ghost';
+    g.textContent = rule.msg;
+    document.body.appendChild(g);
+    ghosts[rule.id] = g;
+    return g;
+  }
+  function positionGhostFor(el, g) {
+    var r = el.getBoundingClientRect();
+    g.style.top  = (r.bottom + 6) + 'px';
+    g.style.left = r.left + 'px';
+  }
+  document.addEventListener('change', function(e) {
+    var el = e.target;
+    if (!el) return;
+    var rule = shakeRules.find(function(r) {
+      return r.id ? r.id === el.id : (r.pattern && r.pattern.test(el.id));
+    });
+    if (!rule) return;
+    var v = parseFloat(el.value);
+    if (isNaN(v) || !rule.check(v)) {
+      var existing = ghosts[rule.id];
+      if (existing) existing.classList.remove('tau-ghost-show');
+      return;
+    }
+    el.classList.remove('tau-shake');
+    void el.offsetWidth;
+    el.classList.add('tau-shake');
+    var g = getGhost(rule);
+    positionGhostFor(el, g);
+    g.classList.add('tau-ghost-show');
+    setTimeout(function() {
+      el.classList.remove('tau-shake');
+      g.classList.remove('tau-ghost-show');
+    }, 3500);
+  });
+})();
+  ")),
+
+  # ---------- Easter eggs ----------
+  tags$script(HTML("
+(function() {
+  // Easter egg: triple-click version badge → toast
+  var clicks = 0, clickTimer;
+  document.addEventListener('click', function(e) {
+    if (e.target && e.target.closest && e.target.closest('.app-version')) {
+      clicks++;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(function() { clicks = 0; }, 700);
+      if (clicks >= 3) {
+        clicks = 0;
+
+        var oldT = document.getElementById('easter-toast');
+        if (oldT) oldT.remove();
+        var oldO = document.getElementById('easter-egg-overlay');
+        if (oldO) oldO.remove();
+        var overlay = document.createElement('canvas');
+        overlay.id = 'easter-egg-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9998;opacity:0;transition:opacity 0.35s;pointer-events:none;';
+        document.body.appendChild(overlay);
+        overlay.addEventListener('click', function() { dismiss(); });
+
+var ctx = overlay.getContext('2d');
+        var W = overlay.width  = window.innerWidth;
+        var H = overlay.height = window.innerHeight;
+        var CX = W/2, CY = H/2;
+        var COLORS = ['#f43f5e','#fb923c','#facc15','#4ade80','#38bdf8','#818cf8','#e879f9','#ff6b6b','#ffd93d','#6bcb77','#4d96ff'];
+
+        function makeFlake() {
+          return {
+            x: Math.random() * W,
+            y: -(10 + Math.random() * H * 1.6),
+            r: 5 + Math.random() * 8,
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+            vx: (Math.random() - 0.5) * 1.5,
+            vy: 7 + Math.random() * 8,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() < 0.5 ? 1 : -1) * (0.04 + Math.random() * 0.09),
+            wobble: Math.random() * Math.PI * 2,
+            wobbleSpeed: 0.03 + Math.random() * 0.04,
+            alpha: 1
+          };
+        }
+
+        var pieces = [];
+        for (var i = 0; i < 400; i++) pieces.push(makeFlake());
+
+        var sparkles = [];
+        function onMouseMove(e) {
+          for (var s = 0; s < 4; s++) {
+            sparkles.push({
+              x: e.clientX + (Math.random()-0.5)*12,
+              y: e.clientY + (Math.random()-0.5)*12,
+              r: 2 + Math.random()*4,
+              color: COLORS[Math.floor(Math.random()*COLORS.length)],
+              life: 1.0
+            });
+          }
+        }
+        window.addEventListener('mousemove', onMouseMove);
+
+        var vortexActive = false;
+        var bgAlpha = 0.42;
+
+        var stormTimer = setTimeout(function() {
+          vortexActive = true;
+          // card spins and shrinks to nothing
+          if (t && t.style) {
+            t.style.transition = 'transform 0.8s cubic-bezier(0.6,0,1,1), opacity 0.5s 0.3s';
+            t.style.transform = 'translate(-50%,-50%) scale(0) rotate(480deg)';
+            t.style.opacity = '0';
+          }
+          // spawn burst pieces from card center that also get caught in vortex
+          for (var ei = 0; ei < 50; ei++) {
+            var f = makeFlake();
+            var ba = Math.random() * Math.PI * 2;
+            var spd = 3 + Math.random() * 8;
+            f.x = CX + (Math.random()-0.5)*340;
+            f.y = CY + (Math.random()-0.5)*180;
+            f.vx = Math.cos(ba)*spd;
+            f.vy = Math.sin(ba)*spd;
+            pieces.push(f);
+          }
+          // after vortex clears, fade bg then dismiss
+          setTimeout(function() {
+            var fadeStart = performance.now();
+            var fadeDur = 1000;
+            function fadeBg(now) {
+              var p2 = Math.min((now - fadeStart) / fadeDur, 1);
+              bgAlpha = 0.42 * (1 - p2);
+              if (p2 < 1) requestAnimationFrame(fadeBg);
+              else dismiss();
+            }
+            requestAnimationFrame(fadeBg);
+          }, 2400);
+        }, 6500);
+
+        var animId;
+        function frame() {
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = 'rgba(0,0,0,' + bgAlpha + ')';
+          ctx.fillRect(0, 0, W, H);
+
+          for (var si = sparkles.length-1; si >= 0; si--) {
+            var sp = sparkles[si];
+            sp.life -= 0.055;
+            if (sp.life <= 0) { sparkles.splice(si, 1); continue; }
+            ctx.save();
+            ctx.globalAlpha = sp.life;
+            ctx.fillStyle = sp.color;
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, sp.r*sp.life, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          for (var pi = pieces.length-1; pi >= 0; pi--) {
+            var p = pieces[pi];
+
+            if (vortexActive) {
+              var dx = CX - p.x, dy = CY - p.y;
+              var dist = Math.sqrt(dx*dx + dy*dy) || 1;
+              // pull inward + tangential swirl
+              var pull = 0.20 + (1 - Math.min(dist, 500)/500) * 0.45;
+              var swirl = 0.14;
+              p.vx += (dx/dist)*pull + (-dy/dist)*swirl;
+              p.vy += (dy/dist)*pull + ( dx/dist)*swirl;
+              p.vx *= 0.90; p.vy *= 0.90;
+              p.spin *= 1.07;
+              // fade as pieces approach center
+              p.alpha = Math.min(1, dist / 100);
+              if (dist < 15) { pieces.splice(pi, 1); continue; }
+            } else {
+              p.wobble += p.wobbleSpeed;
+              p.vx += Math.sin(p.wobble) * 0.04;
+              p.x += p.vx;
+              p.y += p.vy;
+              // recycle back to top — no piling
+              if (p.y > H + 24) {
+                p.x = Math.random() * W;
+                p.y = -20;
+                p.color = COLORS[Math.floor(Math.random()*COLORS.length)];
+                p.vx = (Math.random()-0.5)*1.5;
+                p.vy = 7 + Math.random()*8;
+              }
+            }
+
+            if (vortexActive) { p.x += p.vx; p.y += p.vy; }
+            p.angle += p.spin;
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            ctx.globalAlpha = 0.92 * p.alpha;
+            ctx.fillStyle = p.color;
+            ctx.font = 'bold ' + (p.r * 3.5) + 'px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Power', 0, 0);
+            ctx.restore();
+          }
+
+          animId = requestAnimationFrame(frame);
+        }
+        overlay.style.pointerEvents = 'auto';
+        frame();
+        var t = document.createElement('div');
+        var quotes = [
+          { text: 'We are never ever ever running an underpowered study.', author: 'Taylor', emoji: '🍦' },
+          { text: 'All models are wrong, but some are useful.', author: 'George E.P. Box', emoji: '📦' },
+          { text: 'The best thing about being a statistician is that you get to play in everyone&#39;s backyard.', author: 'John Tukey', emoji: '📊' },
+          { text: 'An approximate answer to the right question is worth a great deal more than a precise answer to the wrong question.', author: 'John Tukey', emoji: '📊' },
+          { text: 'To call in the statistician after the experiment is done may be no more than asking him to perform a post-mortem examination.', author: 'R.A. Fisher', emoji: '🔬' },
+          { text: 'In God we trust; all others must bring data.', author: 'W. Edwards Deming', emoji: '📈' },
+          { text: 'The most exciting phrase in science is not &ldquo;Eureka!&rdquo; but &ldquo;That&#39;s funny&hellip;&rdquo;', author: 'Isaac Asimov', emoji: '🤔' },
+          { text: 'The criterion of the scientific status of a theory is its falsifiability, or refutability, or testability.', author: 'Karl Popper', emoji: '🧪' },
+          { text: 'Absence of evidence is not evidence of absence.', author: 'Carl Sagan', emoji: '🔭' },
+          { text: 'It doesn&#39;t matter how beautiful your theory is — if it doesn&#39;t agree with experiment, it&#39;s wrong.', author: 'Richard Feynman', emoji: '⚡' },
+          { text: 'The first principle is that you must not fool yourself — and you are the easiest person to fool.', author: 'Richard Feynman', emoji: '🪞' },
+          { text: 'There is nothing so practical as a good theory.', author: 'Kurt Lewin', emoji: '💡' },
+          { text: 'A theory is the more impressive the greater the simplicity of its premises, the more different kinds of things it relates, and the more extended its area of applicability.', author: 'Albert Einstein', emoji: '✨' },
+          { text: 'If I have seen further it is by standing on the shoulders of giants.', author: 'Isaac Newton', emoji: '🔭' },
+          { text: 'The unexamined life is not worth living.', author: 'Socrates', emoji: '🏛️' },
+          { text: 'I think, therefore I am.', author: 'René Descartes', emoji: '🧠' },
+          { text: 'Whereof one cannot speak, thereof one must be silent.', author: 'Ludwig Wittgenstein', emoji: '🤫' },
+          { text: 'Without music, life would be a mistake.', author: 'Friedrich Nietzsche', emoji: '🎵' },
+          { text: 'Probability theory is nothing but common sense reduced to calculation.', author: 'Pierre-Simon Laplace', emoji: '🎲' },
+          { text: 'Probability does not exist.', author: 'Bruno de Finetti', emoji: '🎲' },
+          { text: 'It is a capital mistake to theorize before one has data.', author: 'Arthur Conan Doyle', emoji: '🔍' },
+          { text: 'The great tragedy of science — the slaying of a beautiful hypothesis by an ugly fact.', author: 'T.H. Huxley', emoji: '💀' },
+          { text: 'If a man will begin with certainties, he shall end in doubts; but if he will be content to begin with doubts, he shall end in certainties.', author: 'Francis Bacon', emoji: '🌀' },
+          { text: 'Doubt is not a pleasant condition, but certainty is absurd.', author: 'Voltaire', emoji: '🤨' },
+          { text: 'The truth is rarely pure and never simple.', author: 'Oscar Wilde', emoji: '🌹' },
+          { text: 'Extraordinary claims require extraordinary evidence.', author: 'Carl Sagan', emoji: '🌌' },
+          { text: 'Entities should not be multiplied without necessity.', author: 'William of Ockham', emoji: '✂️' },
+          { text: 'The good thing about science is that it&#39;s true whether or not you believe in it.', author: 'Neil deGrasse Tyson', emoji: '🌍' },
+          { text: 'Great spirits have always encountered violent opposition from mediocre minds.', author: 'Albert Einstein', emoji: '💫' }
+        ];
+        var q = quotes[Math.floor(Math.random() * quotes.length)];
+        t.id = 'easter-toast';
+        t.innerHTML = q.emoji + ' <em>&ldquo;' + q.text + '&rdquo;</em><br><small style=\"opacity:0.75;\">— ' + q.author + '</small>';
+        document.body.appendChild(t);
+        function dismiss() {
+          clearTimeout(stormTimer);
+          window.removeEventListener('mousemove', onMouseMove);
+          overlay.style.opacity = '0';
+          t.classList.remove('swiftie-toast-show');
+          cancelAnimationFrame(animId);
+          setTimeout(function() { t.remove(); overlay.remove(); }, 400);
+          if (window._eggActivateTrail) window._eggActivateTrail();
+        }
+        t.addEventListener('click', function() { dismiss(); });
+        setTimeout(function() {
+          overlay.style.opacity = '1';
+          t.classList.add('swiftie-toast-show');
+        }, 10);
+      }
+    }
+  });
+
+})();
+  ")),
+
+  tags$script(HTML("
+(function() {
+  // H0 = theta_0 = same reference as Ha input (epsilon is transparent)
+  function fmtH0Ref(h1ref, wiggle, h1rel) {
+    var h0ref = h1ref;   // H0: theta <= theta_0 (same value as Ha input)
+    function sig4(x) { return parseFloat(x.toPrecision(4)); }
+    if (h0ref === 0) return '0';
+    var absH0 = Math.abs(h0ref);
+    if (absH0 >= 0.001 && absH0 < 10000) return sig4(h0ref).toString();
+    var s = h0ref.toExponential(2).split('e');
+    var mant = parseFloat(parseFloat(s[0]).toPrecision(3));
+    var exp  = parseInt(s[1], 10);
+    if (Math.abs(mant) === 1) return (h0ref < 0 ? '−' : '') + '10^' + exp;
+    return String(mant) + '×10^' + exp;
+  }
+  // Computed Ha boundary: theta_0 +/- epsilon (shown as green pill)
+  function fmtH1Computed(h1ref, wiggle, h1rel) {
+    var sep     = (h1rel === '≥') ? wiggle : -wiggle;
+    // Clamp computed value to valid probability range [0, 1]
+    var h1comp  = Math.max(0, Math.min(1, h1ref + sep));
+    sep     = h1comp - h1ref;   // recalc sep after clamping
+    var absSep  = Math.abs(sep);
+    var sepSign = sep >= 0 ? '+' : '−';
+    if (absSep <= 0) {
+      if (h1ref === 0) return '0';
+      var ax = Math.abs(h1ref);
+      if (ax >= 0.001 && ax < 10000) return String(parseFloat(h1ref.toPrecision(4)));
+      var s2 = h1ref.toExponential(2).split('e');
+      var m2 = parseFloat(parseFloat(s2[0]).toPrecision(3));
+      var e2 = parseInt(s2[1], 10);
+      return Math.abs(m2) === 1 ? (h1ref < 0 ? '−' : '') + '10^' + e2 : String(m2) + '×' + '10^' + e2;
+    }
+    var sepStr;
+    if (absSep >= 0.001) {
+      sepStr = String(parseFloat(absSep.toPrecision(3)));
+    } else {
+      var sv = absSep.toExponential(2).split('e');
+      var sm = parseFloat(parseFloat(sv[0]).toPrecision(3));
+      var se = parseInt(sv[1], 10);
+      sepStr = Math.abs(sm) === 1 ? '10^' + se : String(sm) + '×' + '10^' + se;
+    }
+    return String(parseFloat(h1ref.toPrecision(4))) + sepSign + sepStr;
+  }
+  function updateH0Displays() {
+    var wiggle = parseFloat($('#h1_wiggle').val()) || 0;
+    $('select[id^=\"cell_\"][id$=\"_h1_relation\"]').each(function() {
+      var prefix = this.id.replace('_h1_relation', '');
+      var h1rel  = this.value;
+      var h0rel  = (h1rel === '≥') ? '≤' : '≥';
+      var h1ref  = parseFloat($('#' + prefix + '_h1_ref').val()) || 0;
+      var relDisp  = document.getElementById(prefix + '_h0_rel_disp');
+      var refDisp  = document.getElementById(prefix + '_h0_ref_disp');
+      var compDisp = document.getElementById(prefix + '_h1_computed_disp');
+      if (relDisp)  relDisp.textContent  = h0rel;
+      if (refDisp)  refDisp.value        = fmtH0Ref(h1ref, wiggle, h1rel);
+      if (compDisp) compDisp.textContent = fmtH1Computed(h1ref, wiggle, h1rel);
+    });
+    // sidebar
+    var sH1rel   = ($('#set_all_h1_relation').val() || '≥');
+    var sH0rel   = (sH1rel === '≥') ? '≤' : '≥';
+    var sH1ref   = parseFloat($('#set_all_h1_ref').val()) || 0;
+    var sRelDisp  = document.getElementById('set_all_h0_rel_disp');
+    var sRefDisp  = document.getElementById('set_all_h0_ref_disp');
+    var sCompDisp = document.getElementById('set_all_h1_computed_disp');
+    if (sRelDisp)  sRelDisp.textContent  = sH0rel;
+    if (sRefDisp)  sRefDisp.value        = fmtH0Ref(sH1ref, wiggle, sH1rel);
+    if (sCompDisp) sCompDisp.textContent = fmtH1Computed(sH1ref, wiggle, sH1rel);
+  }
+  $(document).on('change input',
+    'select[id^=\"cell_\"][id$=\"_h1_relation\"], input[id^=\"cell_\"][id$=\"_h1_ref\"], #h1_wiggle, #set_all_h1_relation, #set_all_h1_ref',
+    function() { setTimeout(updateH0Displays, 0); });
+  var _renderHideTimer = null;
+  $(document).on('shiny:value', function(e) {
+    if (typeof e.name !== 'string') return;
+    if (e.name === 'hypotheses_tab_ui' || e.name.indexOf('card_row_') === 0 || e.name === 'card_grid') {
+      setTimeout(updateH0Displays, 50);
+    }
+    if (e.name.indexOf('card_row_') === 0) {
+      clearTimeout(_renderHideTimer);
+      _renderHideTimer = setTimeout(function() {
+        document.getElementById('computing-overlay').classList.remove('active');
+      }, 150);
+    }
+  });
+  $(document).ready(function() { setTimeout(updateH0Displays, 200); });
+})();
+
+// ── N-finder live displays (moved from modal so they survive outside it) ──
+(function() {
+  function nfFmtRef(x) {
+    if (x === 0) return '0';
+    var abs = Math.abs(x);
+    if (abs >= 0.001 && abs < 10000) return String(parseFloat(x.toPrecision(4)));
+    var exp = Math.floor(Math.log10(abs));
+    var mant = parseFloat((x / Math.pow(10, exp)).toPrecision(3));
+    if (Math.abs(mant) === 1) return (x < 0 ? '−' : '') + '10^' + exp;
+    return String(mant) + '×10^' + exp;
+  }
+  function nfFmtSep(x) {
+    if (x <= 0) return '0';
+    if (x >= 0.001) return String(parseFloat(x.toPrecision(3)));
+    var s = x.toExponential(2).split('e');
+    var mant = parseFloat(parseFloat(s[0]).toPrecision(3));
+    var exp  = parseInt(s[1], 10);
+    return Math.abs(mant) === 1 ? '10^' + exp : String(mant) + '×10^' + exp;
+  }
+  function nfFmtComp(h1ref, minSep, h1rel) {
+    var sep    = (h1rel === '≥') ? minSep : -minSep;
+    var h1comp = Math.max(0, Math.min(1, h1ref + sep));
+    var actSep = h1comp - h1ref;
+    var absSep = Math.abs(actSep);
+    var sepSign = actSep >= 0 ? '+' : '−';
+    if (absSep <= 0) return String(parseFloat(h1ref.toPrecision(4)));
+    var sepStr = absSep >= 0.001 ? String(parseFloat(absSep.toPrecision(3))) :
+      (function(){ var sv=absSep.toExponential(2).split('e'), sm=parseFloat(parseFloat(sv[0]).toPrecision(3)), se=parseInt(sv[1],10);
+        return Math.abs(sm)===1?'10^'+se:String(sm)+'×10^'+se; })();
+    return String(parseFloat(h1ref.toPrecision(4))) + sepSign + sepStr;
+  }
+})();
+
+if (window.Shiny) {
+  var _computeTimeout = null;
+  Shiny.addCustomMessageHandler('show_computing_overlay', function(msg) {
+    var el = document.getElementById('computing-overlay');
+    document.getElementById('computing-title-text').textContent = msg.title || 'Computing...';
+    document.getElementById('computing-sub-text').textContent = msg.sub || '';
+    var bar = document.getElementById('computing-progress-bar');
+    var step = document.getElementById('computing-step-text');
+    if (msg.progress !== undefined) {
+      bar.classList.remove('indeterminate');
+      bar.style.width = Math.round(msg.progress * 100) + '%';
+    } else {
+      bar.classList.add('indeterminate');
+      bar.style.width = '40%';
+    }
+    step.textContent = msg.step || '';
+    el.classList.add('active');
+    if (_computeTimeout) clearTimeout(_computeTimeout);
+    _computeTimeout = setTimeout(function() {
+      step.textContent = 'Taking longer than expected — you can still wait or reload the page.';
+    }, 90000);
+  });
+  Shiny.addCustomMessageHandler('hide_computing_overlay', function(msg) {
+    document.getElementById('computing-overlay').classList.remove('active');
+    if (_computeTimeout) { clearTimeout(_computeTimeout); _computeTimeout = null; }
+  });
+  Shiny.addCustomMessageHandler('shake_input', function(msg) {
+    var el = document.getElementById(msg.id);
+    if (!el) return;
+    el.classList.remove('tau-shake');
+    void el.offsetWidth;
+    el.classList.add('tau-shake');
+    el.addEventListener('animationend', function() { el.classList.remove('tau-shake'); }, { once: true });
+  });
+}
+  ")),
+
+
+  tags$div(id = "computing-overlay",
+    tags$div(class = "computing-card",
+      tags$div(class = "computing-ring"),
+      tags$div(class = "computing-title", id = "computing-title-text", "Computing..."),
+      tags$div(class = "computing-sub",   id = "computing-sub-text",   ""),
+      tags$div(class = "computing-progress-wrap",
+        tags$div(id = "computing-progress-bar", class = "computing-progress-bar", style = "width:0%")
+      ),
+      tags$div(class = "computing-step", id = "computing-step-text", "")
+    )
+  ),
+
+  navset_tab(
+    id = "main_tabs",
+
+    # ── Hypotheses (first / default tab) ──────────────────────────────────
+    nav_panel(
+      title = tagList(icon("list-check"), " Predictions and assumptions"),
+      value = "hypotheses",
+      div(class = "hyp-tab-shell",
+        div(class = "hyp-table-box",
+          uiOutput("hypotheses_tab_ui")
+        )
+      )
+    ),
+
+    # ── Power (given sample size) ──────────────────────────────────────────
+    nav_panel(
+      title = tagList(icon("bolt"), " Power (given sample size)"),
+      value = "power_analysis",
+      div(class = "power-controls",
+        div(class = "power-controls-row1",
+          actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
+                       class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+          shinyjs::hidden(div(id = "stale_warning",
+            style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#b45309; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
+            icon("triangle-exclamation"), "Outdated — recompute")),
+          tags$div(class = "btn-sep"),
+          actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"),
+            class = "btn btn-outline-secondary btn-sm"),
+          actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"),
+            class = "btn btn-outline-secondary btn-sm"),
+          tags$div(class = "btn-sep"),
+          downloadButton("download_results", "Save CSV",
+            class = "btn btn-outline-secondary btn-sm"),
+          downloadButton("download_results_docx", "Save PDF + LaTeX",
+            class = "btn btn-outline-secondary btn-sm")
+        ),
+        div(style = "margin-top:6px;",
+          uiOutput("pa_criterion_ui")
+        ),
+        div(class = "scenarios-inline",
+          numericInput("n_rows", NULL, value = 1, min = 1, max = 30, width = "55px"),
+          tags$span("scenarios")
+        )
+      ),
+      uiOutput("card_grid")
+    ),
+    nav_panel(
+      title = tagList(icon("users"), " Sample size (given power)"),
+      value = "sample_size",
+      div(style = "display:flex; align-items:center; gap:10px; margin-bottom:6px;",
+        actionButton("nf_run", tagList(icon("bolt"), " Compute results"),
+                     class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+        shinyjs::hidden(div(id = "nf_stale_warning",
+          style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#b45309; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
+          icon("triangle-exclamation"), "Outdated — recompute"))
+      ),
+      div(style = "max-width:860px;",
+        div(style = "display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px;",
+          numericInput("nf_target", "Target power",    value = 0.8,  min = 0.01, max = 0.9999, step = 0.01, width = "130px"),
+          numericInput("nf_max_n",  "Max N to search", value = 5000, min = 10,   step = 10,    width = "130px")
+        ),
+        div(style = "margin-top:10px;",
+          uiOutput("nf_criterion_ui")
+        ),
+        uiOutput("nf_result")
+      )
+    ),
+    nav_panel(
+      title = tagList(icon("microscope"), " Data analysis"),
+      value = "data_analysis",
+      div(
+        class = "de-shell",
+        div(
+          class = "de-grid",
+          # ── Inputs ──────────────────────────────────────────
+          div(
+            class = "de-inputs card",
+            div(class = "de-card-header", icon("pencil"), " Observed data"),
+            div(class = "de-body", uiOutput("de_inputs_ui"))
+          ),
+          # ── Result ──────────────────────────────────────────
+          div(
+            class = "de-result card",
+            div(class = "de-card-header", icon("calculator"), " Bayes factors"),
+            div(class = "de-body",
+              div(style = "display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px; margin-bottom:8px;",
+                radioButtons("de_sort_by", "Sort by:",
+                  choiceNames  = list(
+                    tags$span("Pred. #",       style = "font-size:12px;"),
+                    tags$span("BF(H₀ vs UBM)", style = "font-size:12px;"),
+                    tags$span(HTML("BF(H<sub>A</sub> vs UBM)"), style = "font-size:12px;"),
+                    tags$span(HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)"),  style = "font-size:12px;")
+                  ),
+                  choiceValues = list("pred", "h0", "ha", "ratio"),
+                  selected = "pred", inline = TRUE),
+                conditionalPanel(
+                  condition = "input.de_sort_by !== 'pred'",
+                  radioButtons("de_sort_dir", "Direction:",
+                    choiceNames  = list(
+                      tags$span("High to low", style = "font-size:12px;"),
+                      tags$span("Low to high", style = "font-size:12px;")
+                    ),
+                    choiceValues = list("desc", "asc"),
+                    selected = "desc", inline = TRUE)
+                )
+              ),
+              uiOutput("de_results_ui")
+            )
+          )
+        )
+      )
+    )
+  ),
+  tags$style(HTML("
+.de-shell {
+  padding: 1.2rem 0.2rem 0;
+  max-width: 1100px;
+}
+.de-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 1rem;
+  align-items: start;
+}
+.de-inputs, .de-result {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--line) !important;
+  background: var(--card, #fff);
+  box-shadow: none !important;
+  overflow: hidden;
+}
+.de-card-header {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 0.72rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--neutral-soft, #f5f7f8);
+}
+.de-body {
+  padding: 0.85rem 0.9rem;
+}
+.de-section-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9aa6b2;
+  margin-bottom: 0.35rem;
+}
+.de-bf-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-sm, 9px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  font-size: 0.86rem;
+}
+.de-bf-table th {
+  background: var(--neutral-soft, #f5f7f8);
+  font-weight: 700;
+  color: var(--muted);
+  padding: 7px 10px;
+  text-align: left;
+}
+.de-bf-table td {
+  padding: 9px 10px;
+  border-top: 1px solid var(--line-soft, #eef1f3);
+  color: var(--text);
+}
+.de-bf-table td:first-child, .de-bf-table th:first-child {
+  min-width: 70px;
+  white-space: nowrap;
+}
+.de-bf-table .de-ha-row td {
+  background: var(--teal-soft, #f0faf7);
+  font-weight: 700;
+  color: var(--teal-strong, #0c5f59);
+}
+.de-bf-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.de-hyp-pill {
+  display: inline-block;
+  background: var(--teal-soft, #f0faf7);
+  border: 1px solid var(--teal-line, #cfe9e2);
+  border-radius: 6px;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+  color: var(--teal-strong, #0c5f59);
+  font-family: monospace;
+  margin-top: 0.5rem;
+}
+.de-global-box {
+  padding: 0.6rem 0.75rem 0.6rem;
+  background: var(--neutral-soft, #f5f7f8);
+  border: 1px solid var(--line-soft, #eef1f3);
+  border-radius: var(--radius-sm, 9px);
+}
+.de-global-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.de-global-block {
+  display: flex;
+  flex-direction: column;
+}
+.de-apply-btn-wide {
+  width: 100%;
+  height: 32px;
+}
+/* per-prediction grid: label | k | n | Ha | boundary */
+.de-pred-header,
+.de-pred-row {
+  display: grid;
+  grid-template-columns: 60px repeat(4, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+.de-pred-header {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #9aa6b2;
+  padding-bottom: 3px;
+  padding-left: 2px;
+}
+.de-pred-header span { text-align: center; }
+.de-pred-row {
+  margin-bottom: 0.25rem;
+}
+.de-pred-label {
+  font-size: 0.80rem;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.de-bf-table th { font-size: 0.75rem; }
+.de-joint-row td, .de-joint-row th {
+  background: var(--teal-soft, #f0faf7) !important;
+  font-weight: 700;
+  color: var(--teal-strong, #0c5f59);
+  border-top: 2px solid var(--teal-line, #cfe9e2) !important;
+  border-bottom: 2px solid var(--teal-line, #cfe9e2) !important;
+  padding: 6px 8px;
+}
+  "))
+)
+
+# ── Shared raincloud-plot helper ────────────────────────────────────────────────
+make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
+                           exact_pct_above = NULL, exact_median_log10 = NULL) {
+  df <- data.frame(y = vals, x = 0)
+  dr   <- range(vals, na.rm = TRUE)
+  pad  <- max(diff(dr) * 0.08, 0.15)
+  y_lo <- dr[1] - pad
+  y_hi <- dr[2] + pad
+  all_int   <- seq(floor(y_lo), ceiling(y_hi))
+  step      <- max(1L, ceiling(length(all_int) / 6L))
+  base_brks <- all_int[seq(1, length(all_int), by = step)]
+  bf_lbl <- function(x) {
+    v <- 10^x
+    ifelse(v >= 1e6,  paste0("10^", x),
+    ifelse(v >= 1000, paste0(round(v / 1000), "k"),
+    ifelse(v >= 1,    as.character(round(v)),
+                      as.character(signif(v, 1)))))
+  }
+  med_log   <- if (!is.null(exact_median_log10)) exact_median_log10
+               else median(vals, na.rm = TRUE)
+  med_bf    <- 10^med_log
+  # Use med_log directly for ceiling/floor to avoid floating-point drift from 10^x -> log10(x)
+  med_label <- if      (med_log >= 4)   paste0("> 10^", floor(med_log))
+               else if (med_log <= -4)  paste0("< 10^", ceiling(med_log))
+               else                     formatC(med_bf, format = "fg", digits = 3)
+  k_label     <- if (is.finite(log_thr)) as.character(round(10^log_thr)) else NA_character_
+  log_thr_neg <- -log_thr
+  pct_above <- if (is.finite(log_thr))
+                 paste0(if (!is.null(exact_pct_above)) round(exact_pct_above * 100, 1)
+                        else round(mean(vals >= log_thr, na.rm = TRUE) * 100, 1),
+                        "% above ", k_label)
+               else NA_character_
+  pct_below <- if (is.finite(log_thr_neg))
+                 paste0(round(mean(vals <= log_thr_neg, na.rm = TRUE) * 100, 1), "% below 1/", k_label)
+               else NA_character_
+  thr_neg_in_range <- is.finite(log_thr_neg) && log_thr_neg > y_lo && log_thr_neg < y_hi
+  thr_in_range     <- is.finite(log_thr)     && log_thr     > y_lo && log_thr     < y_hi
+  show_zero        <- 0 >= y_lo && 0 <= y_hi
+  extra_brks <- c(if (show_zero) 0 else NULL, if (thr_in_range) log_thr else NULL,
+                  if (thr_neg_in_range) log_thr_neg else NULL)
+  extra_lbls <- c(if (show_zero) "1" else NULL, if (thr_in_range) k_label else NULL,
+                  if (thr_neg_in_range) paste0("1/", k_label) else NULL)
+  too_close  <- function(b) any(abs(b - extra_brks) < 0.4)
+  clean_base <- base_brks[!sapply(base_brks, too_close)]
+  brks <- sort(c(clean_base, extra_brks))
+  lbls <- ifelse(brks %in% extra_brks, extra_lbls[match(brks, extra_brks)], bf_lbl(brks))
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
+    ggplot2::geom_violin(width = 0.5, fill = fill_col, color = line_col,
+                         alpha = 0.55, trim = FALSE, scale = "width") +
+    ggplot2::geom_boxplot(width = 0.09, fill = "white", color = line_col,
+                          outlier.shape = NA, linewidth = 0.8) +
+    ggplot2::annotate("text", y = med_log, x = -0.10, label = med_label,
+                      size = 2.9, color = line_col, fontface = "bold", hjust = 0.5) +
+    ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi)) +
+    ggplot2::scale_y_continuous(name = "Bayes factor", breaks = brks, labels = lbls) +
+    ggplot2::labs(x = NULL, title = html_title) +
+    ggplot2::theme_minimal(base_size = 11.5) +
+    ggplot2::theme(
+      plot.title         = ggtext::element_markdown(hjust = 0.5, face = "bold", size = 12,
+                                                    margin = ggplot2::margin(b = 4)),
+      axis.text.y        = ggplot2::element_blank(),
+      axis.ticks.y       = ggplot2::element_blank(),
+      axis.title.x       = ggplot2::element_text(size = 10, color = "#4d607a"),
+      panel.grid.major.x = ggplot2::element_line(color = "#e2e8f0", linewidth = 0.4),
+      panel.grid.major.y = ggplot2::element_blank(),
+      panel.grid.minor   = ggplot2::element_blank(),
+      plot.margin        = ggplot2::margin(8, 16, 8, 16)
+    )
+  if (show_zero)
+    p <- p + ggplot2::geom_hline(yintercept = 0, color = "#94a3b8", linewidth = 0.6)
+  if (thr_in_range)
+    p <- p + ggplot2::geom_hline(yintercept = log_thr, linetype = "dashed",
+                                 color = "#0f766e", linewidth = 1.0)
+  if (thr_neg_in_range)
+    p <- p + ggplot2::geom_hline(yintercept = log_thr_neg, linetype = "dashed",
+                                 color = "#b45309", linewidth = 1.0)
+  mid_y        <- (y_lo + y_hi) / 2
+  thr_on_right <- (thr_in_range && log_thr > mid_y) || (thr_neg_in_range && log_thr_neg > mid_y)
+  lbl_y        <- if (thr_on_right) y_lo else y_hi
+  lbl_hjust    <- if (thr_on_right) 0    else 1
+  if (!is.na(pct_above))
+    p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.32, label = pct_above,
+                               hjust = lbl_hjust, size = 3.1, color = "#0f766e", fontface = "italic")
+  if (!is.na(pct_below))
+    p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.20, label = pct_below,
+                               hjust = lbl_hjust, size = 3.1, color = "#b45309", fontface = "italic")
+  p
+}
+
+server <- function(input, output, session) {
+
+  stored <- reactiveValues()
+  row_sim_results <- reactiveValues()
+
+  results_valid <- reactiveVal(FALSE)
+  has_results <- reactiveVal(FALSE)
+  observe({
+    ids <- c("show_all_plots", "show_heatmap", "download_results", "download_results_docx")
+    if (has_results()) lapply(ids, shinyjs::enable) else lapply(ids, shinyjs::disable)
+  })
+  results_display_version <- reactiveVal(0L)
+  restore_n_trigger       <- reactiveVal(0L)
+  compute_pending <- reactiveVal(FALSE)
+  compute_queue   <- reactiveVal(NULL)   # list of pre-extracted params
+  compute_row_rv  <- reactiveVal(0L)     # which row to compute next (0 = idle)
+  handlers_created <- reactiveValues()
+  cell_sync_created <- reactiveValues()
+  hist_data <- reactiveValues(log_h0=NULL, log_ha=NULL, log_ratio=NULL,
+                              log_thr=NULL, bf_prefix=NULL, modal_title=NULL)
+  heatmap_data  <- reactiveValues(z_ha=NULL, z_h0=NULL, z_freq=NULL,
+                                   n_vals=NULL, n_cols_val=NULL, thr=NULL)
+  heatmap_rv    <- reactiveVal(NULL)
+  all_plots_rv  <- reactiveVal(NULL)
+  nf_result_rv     <- reactiveVal(NULL)
+  nf_results_valid <- reactiveVal(TRUE)
+  nf_bf_data_rv <- reactiveVal(NULL)
+  nf_mem <- reactiveValues()   # persists nf_target / nf_max_n / nf_bf_type across tab switches
+  output$heatmap_plot          <- renderPlotly({ req(heatmap_rv());   heatmap_rv()   })
+  output$all_power_curves_plot <- renderPlotly({ req(all_plots_rv()); all_plots_rv() })
+  output$nf_result             <- renderUI({     nf_result_rv()                      })
+
+  # ── Hypotheses tab: per-prediction table ────────────────────────────────
+  output$hypotheses_tab_ui <- renderUI({
+    n_pred  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    wiggle  <- safe_num(input$h1_wiggle, 0.000001)
+    init_column_defaults()
+
+    th <- function(lbl, ...) tags$th(style = "padding:4px 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:left; white-space:nowrap;", lbl, ...)
+    sep_style <- "border-left:2px solid #e5e7eb; padding-left:14px;"
+    pred_vols <- lapply(seq_len(n_pred), function(i) {
+      rel_v  <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref_v  <- stored[[paste0("col_", i, "_h1_ref")]]      %||% 0.5
+      h0_rel <- if (identical(rel_v, "≥")) "≤" else "≥"
+      list(
+        rel_v  = rel_v, ref_v = ref_v, h0_rel = h0_rel,
+        vol_ha = ha_prior_vol_one_group(shift_ref_by_wiggle(ref_v, rel_v, wiggle), rel_v),
+        vol_h0 = ha_prior_vol_one_group(ref_v, h0_rel)
+      )
+    })
+
+    rows <- lapply(seq_len(n_pred), function(i) {
+      p_v <- stored[[paste0("col_", i, "_h1")]] %||% 0.6
+      pv  <- pred_vols[[i]]
+      ha_ref_disp <- nf_fmt_ref(shift_ref_by_wiggle(pv$ref_v, pv$rel_v, wiggle), pv$ref_v)
+      h0_ref_disp <- nf_fmt_ref(pv$ref_v, pv$ref_v)
+      ha_full <- paste0("H<sub>A</sub>: θ ", pv$rel_v, " ", ha_ref_disp)
+      h0_full <- paste0("H₀: θ ", pv$h0_rel, " ", h0_ref_disp)
+      max_bf_ha  <- if (isTRUE(pv$vol_ha > 0)) fmt(1 / pv$vol_ha, digits = 2) else "∞"
+      max_bf_h0  <- if (isTRUE(pv$vol_h0 > 0)) fmt(1 / pv$vol_h0, digits = 2) else "∞"
+      max_bf_rat <- "∞"  # BF(Ha vs H0) is unbounded (grows with N when true effect is in Ha)
+      tags$tr(
+        tags$td(style = "padding:3px 10px 3px 0; font-size:13px; color:#374151; font-weight:600; white-space:nowrap;",
+                paste("Prediction", i)),
+        tags$td(style = "padding:3px 5px;",
+          div(style = "font-size:12px; color:#0f766e; font-family:monospace; white-space:nowrap; margin-bottom:4px;", HTML(ha_full)),
+          div(style = "display:flex; gap:4px; align-items:center;",
+            selectInput(paste0("hyp_h1_rel_", i), NULL, choices = c("≤", "≥"), selected = pv$rel_v, width = "65px"),
+            numericInput(paste0("hyp_h1_ref_", i), NULL, value = pv$ref_v, min = 0, max = 1, step = 0.000001, width = "100px")
+          )
+        ),
+        tags$td(style = "padding:3px 10px; font-size:12px; color:#475569; font-family:monospace; white-space:nowrap;", h0_full),
+        tags$td(style = paste0("padding:3px 5px; ", sep_style),
+                numericInput(paste0("hyp_p_true_", i), NULL, value = p_v, min = 0, max = 1, step = 0.01, width = "80px")),
+        tags$td(style = paste0("padding:3px 10px; font-size:13px; color:#374151; font-weight:600; text-align:right; white-space:nowrap; ", sep_style),
+                max_bf_ha),
+        tags$td(style = "padding:3px 10px; font-size:13px; color:#374151; font-weight:600; text-align:right; white-space:nowrap;",
+                max_bf_h0),
+        tags$td(style = "padding:3px 10px; font-size:13px; color:#374151; font-weight:600; text-align:right; white-space:nowrap;",
+                max_bf_rat)
+      )
+    })
+
+    j_vol_ha  <- prod(vapply(pred_vols, `[[`, numeric(1), "vol_ha"))
+    j_vol_h0  <- prod(vapply(pred_vols, `[[`, numeric(1), "vol_h0"))
+
+    # Two empty cells to preserve both vertical separator lines:
+    # cols 1-3 (no border) | col 4 (left + right border matching sep_style)
+    el_a <- "padding:0; line-height:0; font-size:0; border:none;"
+    el_b <- "padding:0; line-height:0; font-size:0; border:none; border-left:2px solid #e5e7eb; border-right:2px solid #e5e7eb;"
+    empty_left4 <- function() tagList(
+      tags$td(colspan = "3", style = el_a, ""),
+      tags$td(colspan = "1", style = el_b, "")
+    )
+    sec_hdr <- function(...) {
+      tags$td(..., style = "padding:5px 10px 3px; font-size:10px; color:#6b7280; font-weight:700; text-align:center; letter-spacing:0.04em; text-transform:uppercase; border-top:2px solid #e5e7eb;")
+    }
+    jval_style <- "padding:3px 10px 5px; font-size:13px; color:#1e40af; font-weight:700; text-align:right; white-space:nowrap; border-bottom:2px solid #e5e7eb;"
+
+    joint_body <- if (n_pred > 1) {
+      tags$tbody(
+        tags$tr(
+          empty_left4(),
+          sec_hdr(colspan = "3", "Joint (all predictions)")
+        ),
+        tags$tr(
+          empty_left4(),
+          tags$td(style = jval_style,
+                  if (isTRUE(j_vol_ha > 0)) fmt(1 / j_vol_ha, digits = 2) else "∞"),
+          tags$td(style = jval_style,
+                  if (isTRUE(j_vol_h0 > 0)) fmt(1 / j_vol_h0, digits = 2) else "∞"),
+          tags$td(style = jval_style,
+                  "∞")
+        )
+      )
+    } else NULL
+
+    per_pred_hdr <- tags$tr(
+      empty_left4(),
+      sec_hdr(colspan = "3", "Per Prediction")
+    )
+
+    div(style = "overflow-x:auto;",
+      tags$table(style = "border-collapse:collapse; min-width:800px; width:100%;",
+        tags$thead(
+          tags$tr(
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px 0; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom;", "Prediction"),
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom;", HTML("Alternative hypothesis (H<sub>A</sub>)")),
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom; white-space:nowrap;", "Null hypothesis (H₀)"),
+            tags$th(
+              colspan = "1",
+              style = paste0("padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; text-align:left; white-space:nowrap; ", sep_style),
+              "Assumptions for Power Analysis"
+            ),
+            tags$th(
+              colspan = "3",
+              style = paste0("padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; text-align:center; white-space:nowrap; ", sep_style),
+              "Maximum Possible Bayes Factor"
+            )
+          ),
+          tags$tr(
+            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#9ca3af; font-weight:600; text-align:left; ", sep_style), HTML("Assumed θ<sub>A</sub>")),
+            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap; ", sep_style), HTML("BF(H<sub>A</sub> vs UBM)")),
+            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap;", "BF(H₀ vs UBM)"),
+            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap;", HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)"))
+          )
+        ),
+        joint_body,
+        do.call(tags$tbody, c(list(per_pred_hdr), rows))
+      )
+    )
+  })
+
+  hyp_obs_created <- reactiveValues()
+  observe({
+    req(input$n_cols)
+    n_pred <- max(1L, as.integer(input$n_cols))
+    for (i in seq_len(n_pred)) {
+      local({
+        ii <- i
+        key <- paste0("hyp_obs_", ii)
+        if (!is.null(hyp_obs_created[[key]])) return()
+        hyp_obs_created[[key]] <- TRUE
+
+        observeEvent(input[[paste0("hyp_p_true_", ii)]], {
+          v <- clamp01(input[[paste0("hyp_p_true_", ii)]])
+          if (!is.null(v) && !isTRUE(all.equal(v, stored[[paste0("col_", ii, "_h1")]]))) {
+            stored[[paste0("col_", ii, "_h1")]] <- v
+            invalidate_results()
+          }
+        }, ignoreInit = TRUE)
+
+        observeEvent(input[[paste0("hyp_h1_rel_", ii)]], {
+          v <- input[[paste0("hyp_h1_rel_", ii)]]
+          if (!is.null(v) && !identical(v, stored[[paste0("col_", ii, "_h1_relation")]])) {
+            stored[[paste0("col_", ii, "_h1_relation")]] <- v
+            invalidate_results()
+          }
+        }, ignoreInit = TRUE)
+
+        observeEvent(input[[paste0("hyp_h1_ref_", ii)]], {
+          v <- clamp01(input[[paste0("hyp_h1_ref_", ii)]])
+          if (!is.null(v) && !isTRUE(all.equal(v, stored[[paste0("col_", ii, "_h1_ref")]]))) {
+            stored[[paste0("col_", ii, "_h1_ref")]] <- v
+            invalidate_results()
+          }
+        }, ignoreInit = TRUE)
+      })
+    }
+  })
+
+  nf_bf_type_rv <- reactiveVal("ha_vs_ubm")
+  observeEvent(input$nf_bf_type, { nf_bf_type_rv(input$nf_bf_type) }, ignoreInit = FALSE)
+
+  output$nf_criterion_ui <- renderUI({
+    n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    joint   <- n_cols > 1
+    lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ" else "BF(H<sub>A</sub> vs UBM) > τ"
+    lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ" else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
+    radioButtons("nf_bf_type", "Competing hypotheses:",
+      choiceNames  = list(
+        tags$span(HTML(lbl_ubm), style = "font-size:13px;"),
+        tags$span(HTML(lbl_h0),  style = "font-size:13px;")
+      ),
+      choiceValues = list("ha_vs_ubm", "ha_vs_h0"),
+      selected = nf_bf_type_rv(), inline = TRUE
+    )
+  })
+
+  pa_bf_type_rv <- reactiveVal("ha_vs_ubm")
+  observeEvent(input$pa_bf_type, { pa_bf_type_rv(input$pa_bf_type) }, ignoreInit = FALSE)
+
+  output$pa_criterion_ui <- renderUI({
+    n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    joint   <- n_cols > 1
+    lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ" else "BF(H<sub>A</sub> vs UBM) > τ"
+    lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ" else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
+    radioButtons("pa_bf_type", "Competing hypotheses:",
+      choiceNames  = list(
+        tags$span(HTML(lbl_ubm), style = "font-size:13px;"),
+        tags$span(HTML(lbl_h0),  style = "font-size:13px;")
+      ),
+      choiceValues = list("ha_vs_ubm", "ha_vs_h0"),
+      selected = pa_bf_type_rv(), inline = TRUE
+    )
+  })
+
+  output$all_warnings_ui <- renderUI({
+    n_pred     <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    wiggle     <- safe_num(input$h1_wiggle, 0.000001)
+    thr        <- input$bf_threshold %||% 10
+    active_tab <- input$main_tabs %||% "hypotheses"
+
+    if (is.na(thr) || !is.finite(thr) || thr <= 0) {
+      return(div(style = "padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
+                 icon("triangle-exclamation"), " Please enter a valid BF threshold τ (must be > 0)."))
+    }
+
+    # Wrong-side warning
+    bad <- vapply(seq_len(n_pred), function(c) {
+      p_true <- stored[[paste0("col_", c, "_h1")]]
+      h1_ref <- stored[[paste0("col_", c, "_h1_ref")]]
+      rel    <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
+      if (is.null(p_true) || is.null(h1_ref)) return(FALSE)
+      if (identical(rel, "≥")) p_true < h1_ref else p_true > h1_ref
+    }, logical(1))
+    wrong_side_div <- if (any(bad) && active_tab != "data_analysis") {
+      div(class = "wrong-side-warning",
+          style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
+        icon("triangle-exclamation"),
+        HTML(paste0(" <strong>True θ<sub>A</sub> outside H<sub>A</sub></strong> (prediction",
+                    if (sum(bad) > 1) "s" else "", " ",
+                    paste(which(bad), collapse = ", "),
+                    "): assumed true θ<sub>A</sub> is on the H₀ side of the H<sub>A</sub> boundary — power is ill-defined in this situation."))
+      )
+    } else NULL
+
+    # Tau warning
+    vols <- vapply(seq_len(n_pred), function(i) {
+      rel <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref <- stored[[paste0("col_", i, "_h1_ref")]]      %||% 0.5
+      h1r <- shift_ref_by_wiggle(ref, rel, wiggle)
+      ha_prior_vol_one_group(h1r, rel)
+    }, numeric(1))
+    joint_vol <- prod(vols)
+
+    vols_h0 <- vapply(seq_len(n_pred), function(i) {
+      rel <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref <- stored[[paste0("col_", i, "_h1_ref")]]      %||% 0.5
+      h0_rel <- if (identical(rel, "≥")) "≤" else "≥"
+      ha_prior_vol_one_group(ref, h0_rel)
+    }, numeric(1))
+    joint_vol_h0 <- prod(vols_h0)
+
+    bf_type <- if (identical(active_tab, "power_analysis")) {
+      input$pa_bf_type %||% "ha_vs_ubm"
+    } else {
+      input$nf_bf_type %||% "ha_vs_ubm"
+    }
+    joint     <- n_pred > 1
+    use_ratio <- identical(bf_type, "ha_vs_h0")
+    max_bf    <- if (use_ratio) Inf else { if (joint_vol > 0) 1 / joint_vol else Inf }
+    tau_ok    <- thr <= max_bf
+
+    tau_div <- if (!tau_ok && active_tab %in% c("power_analysis", "sample_size")) {
+      crit_lbl <- if (use_ratio) {
+        if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)"
+      } else {
+        if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)"
+      }
+      vol_needed <- if (use_ratio) {
+        joint_vol_h0 / (joint_vol_h0 + thr * joint_vol)
+      } else {
+        1 / (thr * joint_vol)
+      }
+      vol_last    <- vols[n_pred]
+      last_rel    <- stored[[paste0("col_", n_pred, "_h1_relation")]] %||% "≥"
+      last_ref    <- stored[[paste0("col_", n_pred, "_h1_ref")]]      %||% 0.5
+      last_ref_wg <- shift_ref_by_wiggle(last_ref, last_rel, wiggle)
+      k_more <- if (use_ratio) {
+        vol_h0_last    <- vols_h0[n_pred]
+        per_pred_ratio <- if (vol_last > 0) vol_h0_last / vol_last else 0
+        if (per_pred_ratio > 1) {
+          target_k <- ceiling(log(thr * joint_vol / joint_vol_h0) / log(per_pred_ratio))
+          if (is.finite(target_k) && target_k >= 1) as.integer(target_k) else NA_integer_
+        } else NA_integer_
+      } else {
+        if (vol_last > 0 && vol_last < 1) ceiling(log(vol_needed) / log(vol_last)) else NA_integer_
+      }
+      single_cond <- if (identical(last_rel, "≥")) {
+        ref_min <- 1 - vol_needed
+        if (ref_min >= 0 && ref_min <= 1) paste0("θ ≥ ", round(ref_min, 2)) else NULL
+      } else {
+        ref_max <- vol_needed
+        if (ref_max >= 0 && ref_max <= 1) paste0("θ ≤ ", round(ref_max, 2)) else NULL
+      }
+      last_desc   <- if (identical(last_rel, "≥")) paste0("θ ≥ ", round(last_ref_wg, 2))
+                     else                           paste0("θ ≤ ", round(last_ref_wg, 2))
+      repeat_hint <- if (!is.na(k_more) && k_more >= 1 && k_more <= 20)
+        paste0(k_more, " more prediction(s) like the last one (", last_desc, ")") else NULL
+      hint_body <- if (!is.null(repeat_hint) && !is.null(single_cond) && isTRUE(k_more > 1))
+        paste0(" To reach τ you could add ", repeat_hint,
+               ". Alternatively, for example, one additional prediction with ", single_cond, " (or more extreme) would also suffice.")
+      else if (!is.null(repeat_hint)) paste0(" To reach τ you could add ", repeat_hint, ".")
+      else if (!is.null(single_cond)) paste0(" One additional prediction with ", single_cond, " (or more extreme) would reach τ.")
+      else ""
+      div(id = "tau_warning", class = "tau-warning",
+          style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
+        icon("triangle-exclamation"),
+        HTML(paste0(" τ = ", fmt(thr), " exceeds the maximum possible ", crit_lbl, " of ", fmt(max_bf, digits = 4),
+                    ". No sample size will reach this target for this hypothesis pair.", hint_body))
+      )
+    } else NULL
+
+    if (is.null(wrong_side_div) && is.null(tau_div)) return(NULL)
+    div(
+      div(class = "sidebar-section-title", "Warnings"),
+      wrong_side_div,
+      tau_div,
+      div(class = "sidebar-divider")
+    )
+  })
+
+  output$nf_ha_vol_ui <- renderUI({
+    n_pred <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    wiggle <- safe_num(input$h1_wiggle, 0.000001)
+    thr    <- input$bf_threshold %||% 10
+
+    vols <- vapply(seq_len(n_pred), function(i) {
+      rel <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref <- stored[[paste0("col_", i, "_h1_ref")]]      %||% 0.5
+      h1r <- shift_ref_by_wiggle(ref, rel, wiggle)
+      ha_prior_vol_one_group(h1r, rel)
+    }, numeric(1))
+
+    joint_vol <- prod(vols)
+
+    vols_h0 <- vapply(seq_len(n_pred), function(i) {
+      rel <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref <- stored[[paste0("col_", i, "_h1_ref")]]      %||% 0.5
+      h0_rel <- if (identical(rel, "≥")) "≤" else "≥"
+      ha_prior_vol_one_group(ref, h0_rel)
+    }, numeric(1))
+    joint_vol_h0 <- prod(vols_h0)
+
+    active_tab <- input$main_tabs %||% "hypotheses"
+    bf_type <- if (identical(active_tab, "power_analysis")) {
+      input$pa_bf_type %||% "ha_vs_ubm"
+    } else {
+      input$nf_bf_type %||% "ha_vs_ubm"
+    }
+    joint     <- n_pred > 1
+    use_ratio <- identical(bf_type, "ha_vs_h0")
+
+    max_bf <- if (use_ratio) {
+      Inf  # BF(Ha vs H0) has no finite prior-based ceiling; grows with N when true effect is in Ha
+    } else {
+      if (joint_vol > 0) 1 / joint_vol else Inf
+    }
+    tau_ok <- thr <= max_bf
+
+    crit_lbl <- if (use_ratio) {
+      if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)"
+    } else {
+      if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)"
+    }
+
+    lbl_ha  <- if (joint) "jH<sub>A</sub> vs. UBM" else "H<sub>A</sub> vs. UBM"
+    lbl_h0  <- if (joint) "jH₀ vs. UBM" else "H₀ vs. UBM"
+    lbl_rat <- if (joint) "jH<sub>A</sub> vs. jH<sub>0</sub>" else "H<sub>A</sub> vs. H<sub>0</sub>"
+    max_ha  <- if (joint_vol > 0) fmt(1 / joint_vol, digits = 4) else "∞"
+    max_h0  <- if (joint_vol_h0 > 0) fmt(1 / joint_vol_h0, digits = 4) else "∞"
+    max_rat <- "∞"  # BF(Ha vs H0) grows without bound as N → ∞ when true effect is in Ha
+
+    bf_trow <- function(lbl, val, highlight = FALSE) {
+      if (highlight) {
+        tags$tr(style = "background:#dbeafe; border-radius:4px;",
+          tags$td(style = "padding:4px 8px; font-size:12px; color:#1e40af; font-weight:600;", HTML(lbl)),
+          tags$td(style = "padding:4px 8px; font-size:12px; color:#1e40af; font-weight:700; text-align:right;", val)
+        )
+      } else {
+        tags$tr(
+          tags$td(style = "padding:4px 8px; font-size:12px; color:#6b7280;", HTML(lbl)),
+          tags$td(style = "padding:4px 8px; font-size:12px; color:#374151; font-weight:600; text-align:right;", val)
+        )
+      }
+    }
+
+    bf_table <- tags$table(
+      style = "border-collapse:collapse; width:100%; margin-top:4px; margin-bottom:2px;",
+      tags$caption(
+        style = "text-align:left; font-size:10px; font-weight:700; color:#6b7280; text-transform:uppercase; letter-spacing:0.05em; padding-bottom:4px; caption-side:top; white-space:nowrap;",
+        "Maximum possible Bayes factor"
+      ),
+      tags$tbody(
+        bf_trow(lbl_ha,  max_ha,  highlight = !use_ratio),
+        bf_trow(lbl_h0,  max_h0,  highlight = FALSE),
+        bf_trow(lbl_rat, max_rat, highlight = use_ratio)
+      )
+    )
+
+    bf_table
+  })
+
+  output$nf_bf_violin <- renderPlot({
+    d    <- nf_bf_data_rv()
+    req(!is.null(d))
+    joint <- d$pred_idx > 1
+    sel   <- input$nf_bf_plot_type %||% "ha_vs_ubm"
+    if (sel == "h0_vs_ubm")
+      make_gg_violin(d$log_h0,    if (joint) "BF(jH<sub>0</sub> vs UBM)" else "BF(H<sub>0</sub> vs UBM)",
+                     "#cbd5e1", "#475569", d$log_thr,
+                     exact_pct_above = d$exact_h0_ubm,   exact_median_log10 = d$med_log10_h0)
+    else if (sel == "ha_vs_h0")
+      make_gg_violin(d$log_ratio, if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)",
+                     "#fef3c7", "#b45309", d$log_thr,
+                     exact_pct_above = d$exact_ha_h0,    exact_median_log10 = d$med_log10_ratio)
+    else
+      make_gg_violin(d$log_ha,    if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)",
+                     "#ccfbf1", "#0f766e", d$log_thr,
+                     exact_pct_above = d$exact_ha_ubm,   exact_median_log10 = d$med_log10_ha)
+  }, res = 110)
+  n_sync_created    <- reactiveValues()
+  n_side_registered <- new.env(parent = emptyenv())
+  show_sim_handlers_created <- reactiveValues()
+  show_hist_handlers_created <- reactiveValues()
+  selected_plot_row <- reactiveVal(1)
+  sync_lock <- reactiveVal(FALSE)
+  dim_state <- reactiveValues(last_rows = NULL, last_cols = NULL)
+
+  init_column_defaults <- function() {
+    n_cols_val <- suppressWarnings(as.integer(input$n_cols %||% NA_integer_))
+    n_rows_val <- suppressWarnings(as.integer(input$n_rows %||% 1L))
+    req(isTRUE(is.finite(n_cols_val)) && n_cols_val >= 1)
+    if (!isTRUE(is.finite(n_rows_val)) || n_rows_val < 1) n_rows_val <- 1L
+
+    for (c in seq_len(n_cols_val)) {
+      if (is.null(stored[[paste0("col_", c, "_h1_relation")]])) stored[[paste0("col_", c, "_h1_relation")]] <- "≥"
+      if (is.null(stored[[paste0("col_", c, "_h1_ref")]]))      stored[[paste0("col_", c, "_h1_ref")]]      <- 0.5
+      if (is.null(stored[[paste0("col_", c, "_h1")]]))          stored[[paste0("col_", c, "_h1")]]          <- input$set_all_h1_value
+    }
+
+    for (r in seq_len(n_rows_val)) {
+      if (is.null(stored[[paste0("N_", r)]])) stored[[paste0("N_", r)]] <- default_N_value(r)
+    }
+  }
+
+  invalidate_results <- function() {
+    results_valid(FALSE)
+    nf_results_valid(FALSE)
+  }
+
+  blink_stale <- function(id) {
+    shinyjs::runjs(sprintf("(function(){
+      var sw = document.getElementById('%s');
+      if (!sw || sw.style.display === 'none') return;
+      sw.style.animation = 'none';
+      void sw.offsetHeight;
+      sw.style.animation = 'blink5 2.5s step-start 1 forwards';
+    })()", id))
+  }
+
+  observe({
+    if (isTRUE(has_results()) && !isTRUE(results_valid())) {
+      shinyjs::show("stale_warning")
+    } else {
+      shinyjs::hide("stale_warning")
+    }
+  })
+
+
+  observeEvent(input$main_tabs, {
+    tab <- input$main_tabs
+    session$sendCustomMessage("hide_computing_overlay", list())
+    if (identical(tab, "hypotheses")) {
+      shinyjs::runjs("(function(){
+        var el = document.getElementById('tau_warning');
+        if (!el) return;
+        el.style.animation = 'none';
+        void el.offsetHeight;
+        el.style.animation = 'blink5 2.5s step-start 1 forwards';
+      })();")
+    }
+    if (identical(tab, "power_analysis") &&
+        isTRUE(has_results()) && !isTRUE(results_valid())) {
+      blink_stale("stale_warning")
+    }
+    if (identical(tab, "sample_size") &&
+        !is.null(nf_result_rv()) && !isTRUE(nf_results_valid())) {
+      blink_stale("nf_stale_warning")
+    }
+  }, ignoreInit = TRUE)
+
+  get_row_sim <- function(id) {
+    if (!is.null(row_sim_results[[id]])) row_sim_results[[id]] else NULL
+  }
+
+  get_effective_hypotheses <- function(c) {
+    h1_relation <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
+    theta_0     <- stored[[paste0("col_", c, "_h1_ref")]]      %||% 0.5
+    wiggle      <- safe_num(input$h1_wiggle, 0.000001)
+    h0_relation <- if (identical(h1_relation, "≥")) "≤" else "≥"
+    h0_ref      <- theta_0   # H₀: θ ≤ θ₀
+    h1_ref      <- theta_0 + if (identical(h1_relation, "≥")) wiggle else -wiggle  # H<sub>A</sub>: θ ≥ θ₀+ε
+    list(
+      h0_relation = h0_relation,
+      h0_ref      = h0_ref,
+      h1_relation = h1_relation,
+      h1_ref      = h1_ref
+    )
+  }
+
+  calc_row_powers <- function(r) {
+    n_value <- stored[[paste0("N_", r)]]
+
+    vapply(seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L)))), function(c_end) {
+      alpha_eff <- if (isTRUE(input$use_bonferroni)) input$alpha / c_end else input$alpha
+
+      single_powers <- vapply(seq_len(c_end), function(c) {
+        hyp <- get_effective_hypotheses(c)
+        p_true <- stored[[paste0("col_", c, "_h1")]]
+        alternative_val <- if (identical(hyp$h1_relation, "≥")) "greater" else "less"
+
+        exact_binom_power(
+          n = n_value,
+          p_true = p_true,
+          p0 = hyp$h0_ref,
+          alpha = alpha_eff,
+          alternative = alternative_val
+        )
+      }, numeric(1))
+
+      prod(single_powers)
+    }, numeric(1))
+  }
+
+  # Extract all reactive state for a row into a plain list for parallel workers.
+  extract_row_params <- function(r) {
+    n_cols <- input$n_cols
+    n_value <- stored[[paste0("N_", r)]]
+    cols <- lapply(seq_len(n_cols), function(c) {
+      hyp <- get_effective_hypotheses(c)
+      alpha_eff <- if (isTRUE(input$use_bonferroni)) input$alpha / c else input$alpha
+      list(
+        p_true      = stored[[paste0("col_", c, "_h1")]],
+        h0_ref      = hyp$h0_ref,
+        h0_relation = hyp$h0_relation,
+        h1_ref      = hyp$h1_ref,
+        h1_relation = hyp$h1_relation,
+        alpha_eff   = alpha_eff
+      )
+    })
+    list(
+      r       = r,
+      n_value = n_value,
+      n_cols  = n_cols,
+      log_thr = log(input$bf_threshold),
+      n_draw  = max(0L, as.integer(2000L)),
+      conv_h  = as.numeric(input$conv_h),
+      cols    = cols
+    )
+  }
+
+  # Pure computation — no reactive state, safe to run in a parallel worker.
+  compute_row_from_params <- function(p) {
+    n_cols  <- p$n_cols
+    n_value <- p$n_value
+    log_thr <- p$log_thr
+    n_draw  <- p$n_draw
+
+    # 1) Exact per-prediction atom distributions over all binomial outcomes.
+    atoms <- lapply(seq_len(n_cols), function(c) {
+      col <- p$cols[[c]]
+      single_pred_bf_atoms(
+        n = n_value,
+        p_true      = col$p_true,
+        h0_ref      = col$h0_ref,
+        h0_relation = col$h0_relation,
+        h1_ref      = col$h1_ref,
+        h1_relation = col$h1_relation
+      )
+    })
+
+    valid_atoms <- function(value, w) {
+      ok <- is.finite(value)
+      list(value = value[ok], w = w[ok])
+    }
+    h0_v <- lapply(atoms, function(a) valid_atoms(a$log_h0,    a$w))
+    ha_v <- lapply(atoms, function(a) valid_atoms(a$log_ha,    a$w))
+    rt_v <- lapply(atoms, function(a) valid_atoms(a$log_ratio, a$w))
+
+    # 2) Cumulative (joint) distributions via convolution across predictions.
+    conv_h  <- as.numeric(p$conv_h)
+    dist_h0 <- bf_conv_cumulative(lapply(h0_v, `[[`, "value"), lapply(h0_v, `[[`, "w"), h = conv_h)
+    dist_ha <- bf_conv_cumulative(lapply(ha_v, `[[`, "value"), lapply(ha_v, `[[`, "w"), h = conv_h)
+    dist_rt <- bf_conv_cumulative(lapply(rt_v, `[[`, "value"), lapply(rt_v, `[[`, "w"), h = conv_h)
+
+    # 3) Exact means = running product of per-prediction conditional means.
+    mean_h0_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_h0,    a$w), numeric(1)))
+    mean_ha_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ha,    a$w), numeric(1)))
+    mean_rt_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ratio, a$w), numeric(1)))
+
+    # 4) Display draws (natural log) from the exact cumulative distributions.
+    log_bf_h0_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+    log_bf_ha_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+    log_bf_ratio_cum <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+    if (n_draw > 0) {
+      for (c in seq_len(n_cols)) {
+        sh0 <- conv_sample(dist_h0[[c]], n_draw)
+        sha <- conv_sample(dist_ha[[c]], n_draw)
+        srt <- conv_sample(dist_rt[[c]], n_draw)
+        if (length(sh0) == n_draw) log_bf_h0_cum[, c]    <- sh0
+        if (length(sha) == n_draw) log_bf_ha_cum[, c]    <- sha
+        if (length(srt) == n_draw) log_bf_ratio_cum[, c] <- srt
+      }
+    }
+
+    # 5) Frequentist power per prediction (cumulative across predictions).
+    power_values <- vapply(seq_len(n_cols), function(c_end) {
+      prod(vapply(seq_len(c_end), function(c) {
+        col <- p$cols[[c]]
+        alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
+        exact_binom_power(
+          n = n_value,
+          p_true = col$p_true,
+          p0 = col$h0_ref,
+          alpha = col$alpha_eff,
+          alternative = alternative_val
+        )
+      }, numeric(1)))
+    }, numeric(1))
+
+    summaries <- lapply(seq_len(n_cols), function(c) {
+      a <- atoms[[c]]
+      list(
+        table = data.frame(
+          Count        = a$k,
+          Probability  = a$w,
+          BF_H0        = a$bf_h0,
+          BF_HA        = a$bf_ha,
+          BF_HA_over_H0 = a$bf_ratio
+        ),
+        mean_bf_h0            = mean_h0_cum[c],
+        mean_bf_ha            = mean_ha_cum[c],
+        mean_bf_ratio         = mean_rt_cum[c],
+        median_bf_h0          = exp(conv_weighted_median(dist_h0[[c]])),
+        median_bf_ha          = exp(conv_weighted_median(dist_ha[[c]])),
+        median_bf_ratio       = exp(conv_weighted_median(dist_rt[[c]])),
+        median_log10_h0       = conv_weighted_median(dist_h0[[c]]) / log(10),
+        median_log10_ha       = conv_weighted_median(dist_ha[[c]]) / log(10),
+        median_log10_ratio    = conv_weighted_median(dist_rt[[c]]) / log(10),
+        prop_above_threshold       = conv_prop_above(dist_ha[[c]], log_thr),
+        prop_above_threshold_ratio = conv_prop_above(dist_rt[[c]], log_thr)
+      )
+    })
+
+    list(
+      log_bf_h0_cum    = log_bf_h0_cum,
+      log_bf_ha_cum    = log_bf_ha_cum,
+      log_bf_ratio_cum = log_bf_ratio_cum,
+      power_values     = power_values,
+      n_value          = n_value,
+      summaries        = summaries
+    )
+  }
+
+  simulate_all_rows <- function() {
+    init_column_defaults()
+    n_rows <- input$n_rows
+
+    all_params <- lapply(seq_len(n_rows), extract_row_params)
+    use_par <- isTRUE(input$use_parallel)
+    n_cores <- if (use_par) max(1L, min(parallel::detectCores(logical = FALSE) - 1L, n_rows)) else 1L
+
+    results <- if (use_par && n_cores > 1) {
+      parallel::mclapply(all_params, compute_row_from_params, mc.cores = n_cores)
+    } else {
+      lapply(all_params, compute_row_from_params)
+    }
+
+
+    for (r in seq_len(n_rows)) {
+      row_sim_results[[paste0("row_sim_", r)]] <- results[[r]]
+    }
+  }
+
+  sync_column_inputs <- function(c, skip_prefix = NULL) {
+    updateSelectInput( session, paste0("hyp_h1_rel_",  c), selected = stored[[paste0("col_", c, "_h1_relation")]])
+    updateNumericInput(session, paste0("hyp_h1_ref_",  c), value    = stored[[paste0("col_", c, "_h1_ref")]])
+    updateNumericInput(session, paste0("hyp_p_true_",  c), value    = stored[[paste0("col_", c, "_h1")]])
+  }
+
+  sync_all_columns <- function() {
+    req(input$n_cols)
+    for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) sync_column_inputs(c)
+  }
+
+  observe({
+    req(input$h1_wiggle)
+    if (input$h1_wiggle <= 0) updateNumericInput(session, "h1_wiggle", value = 0.000001)
+  })
+
+  observe({
+    req(input$alpha)
+    if (input$alpha <= 0 || input$alpha >= 1) { updateNumericInput(session, "alpha", value = 0.05); session$sendCustomMessage("shake_input", list(id="alpha")) }
+  })
+
+  observe({
+    v <- input$n_cols
+    if (is.null(v)) return()
+    if (!is.finite(v) || v < 1) { updateNumericInput(session, "n_cols", value = 1); session$sendCustomMessage("shake_input", list(id="n_cols")) }
+    else if (v != round(v))     { updateNumericInput(session, "n_cols", value = max(1L, round(v))); session$sendCustomMessage("shake_input", list(id="n_cols")) }
+  }, priority = 1000)
+
+  observe({
+    v <- input$n_rows
+    if (is.null(v)) return()
+    if (!is.finite(v) || v < 1) { updateNumericInput(session, "n_rows", value = 1); session$sendCustomMessage("shake_input", list(id="n_rows")) }
+    else if (v != round(v))     { updateNumericInput(session, "n_rows", value = max(1L, round(v))); session$sendCustomMessage("shake_input", list(id="n_rows")) }
+  }, priority = 1000)
+
+  observe({
+    req(input$bf_threshold)
+    if (!is.finite(input$bf_threshold) || input$bf_threshold <= 0) {
+      updateNumericInput(session, "bf_threshold", value = 3)
+      session$sendCustomMessage("shake_input", list(id="bf_threshold")) }
+  })
+
+  observeEvent(list(input$n_rows, input$n_cols), {
+    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
+    n_cols_in <- suppressWarnings(as.integer(input$n_cols %||% NA_integer_))
+    req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1,
+        isTRUE(is.finite(n_cols_in)) && n_cols_in >= 1)
+
+    init_column_defaults()
+
+    sync_lock(TRUE)
+    sync_all_columns()
+    sync_lock(FALSE)
+
+    old_rows <- dim_state$last_rows
+    old_cols <- dim_state$last_cols
+
+    invalidate_results()
+
+    dim_state$last_rows <- n_rows_in
+    dim_state$last_cols <- n_cols_in
+  }, ignoreInit = FALSE)
+
+  observeEvent(input$alpha, {
+    if (!is.null(dim_state$last_rows)) invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$bf_threshold, {
+    if (!is.null(dim_state$last_rows)) invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$use_bonferroni, {
+    if (!is.null(dim_state$last_rows)) invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$h1_wiggle, {
+    if (!is.null(dim_state$last_rows)) invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observe({
+    v <- input$set_all_h1_value
+    if (is.null(v) || !is.finite(v)) return()
+    if (v < 0 || v > 1) {
+      updateNumericInput(session, "set_all_h1_value", value = clamp01(v))
+      session$sendCustomMessage("shake_input", list(id="set_all_h1_value"))
+    }
+  }, priority = 1000)
+
+  observeEvent(input$set_all_h1_value, {
+    req(input$n_cols)
+    req(is.finite(input$set_all_h1_value), input$set_all_h1_value >= 0, input$set_all_h1_value <= 1)
+    init_column_defaults()
+    for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) {
+      stored[[paste0("col_", c, "_h1")]] <- input$set_all_h1_value
+    }
+    sync_lock(TRUE)
+    sync_all_columns()
+    sync_lock(FALSE)
+    invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observeEvent(list(input$set_all_h1_relation, input$set_all_h1_ref), {
+    req(input$n_cols)
+    init_column_defaults()
+    n_pred  <- safe_num(isolate(input$n_cols), 3L)
+    rel_val <- input$set_all_h1_relation
+    ref_val <- clamp01(safe_num(input$set_all_h1_ref, 0.5))
+    for (c in seq_len(n_pred)) {
+      stored[[paste0("col_", c, "_h1_relation")]] <- rel_val
+      stored[[paste0("col_", c, "_h1_ref")]]      <- ref_val
+      updateSelectInput( session, paste0("de_h1_rel_",  c), selected = rel_val)
+      updateNumericInput(session, paste0("de_h1_ref_",  c), value    = ref_val)
+    }
+    updateSelectInput( session, "de_h1_rel_global", selected = rel_val)
+    updateNumericInput(session, "de_h1_ref_global", value    = ref_val)
+    invalidate_results()
+    results_display_version(isolate(results_display_version()) + 1L)
+  }, ignoreInit = TRUE)
+
+  observeEvent(2000L, {
+    if (!is.null(dim_state$last_rows)) invalidate_results()
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$simulate_data, {
+    req(!isolate(compute_pending()))
+    init_column_defaults()
+    # Warn if true θ is on the wrong side of the H<sub>A</sub> boundary
+    # Warn if any prediction has a near-zero effect size (true prob ≈ H₀ boundary)
+    small_effect <- vapply(seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L)))), function(c) {
+      p_true <- stored[[paste0("col_", c, "_h1_value")]]
+      h0_ref <- stored[[paste0("col_", c, "_h0_ref")]]
+      if (is.null(p_true) || is.null(h0_ref)) return(FALSE)
+      abs(p_true - h0_ref) < 0.01
+    }, logical(1))
+    if (any(small_effect)) {
+      showNotification(
+        div(
+          tags$strong("Small effect size detected"),
+          tags$br(),
+          paste0("Prediction", if (sum(small_effect) > 1) "s" else "", " ",
+                 paste(which(small_effect), collapse = ", "),
+                 ": |θ_A − θ₀| < 0.01. BF results may be unreliable.")
+        ),
+        type = "warning", duration = 10
+      )
+    }
+    use_par_now  <- isTRUE(input$use_parallel)
+    n_cores_now  <- if (use_par_now) max(1L, parallel::detectCores(logical = FALSE) - 1L) else 1L
+    sub_text     <- paste0(input$n_rows, " scenario", if (input$n_rows != 1) "s" else "",
+                           ", ", input$n_cols, " prediction", if (input$n_cols != 1) "s" else "")
+    if (use_par_now && n_cores_now > 1) {
+      session$sendCustomMessage("show_computing_overlay",
+        list(title = "Computing power...", sub = sub_text, step = "Running in parallel..."))
+    } else {
+      session$sendCustomMessage("show_computing_overlay",
+        list(title = "Computing power...", sub = sub_text, progress = 0, step = "Starting..."))
+    }
+    compute_pending(TRUE)
+  }, ignoreInit = TRUE)
+
+  observeEvent(compute_pending(), {
+    req(compute_pending())
+    req(is.finite(input$alpha),        input$alpha > 0)
+    req(is.finite(input$bf_threshold), input$bf_threshold > 0)
+    req(is.finite(input$h1_wiggle),    input$h1_wiggle > 0)
+    compute_pending(FALSE)
+    init_column_defaults()
+    n_rows <- input$n_rows
+    use_par <- isTRUE(input$use_parallel)
+    n_cores <- if (use_par) max(1L, min(parallel::detectCores(logical = FALSE) - 1L, n_rows)) else 1L
+    all_params <- lapply(seq_len(n_rows), extract_row_params)
+
+    if (use_par && n_cores > 1) {
+      # Multi-core: compute all at once with indeterminate bar.
+      # mc.preschedule = FALSE gives each scenario its own worker so a slow/
+      # killed child only loses that one row, not a whole pre-assigned batch.
+      results <- tryCatch(
+        parallel::mclapply(all_params, compute_row_from_params,
+                           mc.cores = n_cores, mc.preschedule = FALSE),
+        error = function(e) lapply(all_params, function(p) tryCatch(compute_row_from_params(p), error = function(e2) NULL))
+      )
+      results <- lapply(results, function(r) if (inherits(r, "try-error") || is.null(r)) NULL else r)
+      # Retry any failed rows serially — handles OS-killed workers (heavy
+      # convolution grids with small bin size can exhaust memory in forks).
+      failed <- which(vapply(results, is.null, logical(1)))
+      if (length(failed) > 0) {
+        for (r in failed) {
+          results[[r]] <- tryCatch(compute_row_from_params(all_params[[r]]), error = function(e) NULL)
+        }
+      }
+      for (r in seq_len(n_rows)) row_sim_results[[paste0("row_sim_", r)]] <- results[[r]]
+      has_results(TRUE)
+      results_valid(TRUE)
+      session$sendCustomMessage("show_computing_overlay",
+        list(title = "Rendering results...", sub = ""))
+      results_display_version(isolate(results_display_version()) + 1L)
+    } else {
+      # Single-core: compute row by row for real progress
+      compute_queue(list(params = all_params, n = n_rows, done = 0L))
+      compute_row_rv(1L)
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(compute_row_rv(), {
+    rv <- isolate(compute_row_rv())
+    if (rv < 1L) return()
+    q  <- isolate(compute_queue())
+    if (is.null(q)) return()
+
+    r     <- rv
+    total <- q$n
+    res   <- tryCatch(compute_row_from_params(q$params[[r]]), error = function(e) NULL)
+    row_sim_results[[paste0("row_sim_", r)]] <- res
+
+    pct  <- r / total
+    step <- paste0("Scenario ", r, " / ", total)
+    if (r < total) {
+      session$sendCustomMessage("show_computing_overlay",
+        list(title = "Computing power...", sub = "", progress = pct, step = step))
+      compute_row_rv(r + 1L)
+    } else {
+      has_results(TRUE)
+      results_valid(TRUE)
+      results_display_version(isolate(results_display_version()) + 1L)
+      compute_queue(NULL)
+      compute_row_rv(0L)
+      session$sendCustomMessage("show_computing_overlay",
+        list(title = "Rendering results...", sub = ""))
+    }
+  }, ignoreInit = TRUE)
+
+  # Per-row N-input watchers: each depends only on its own N_r input, so a
+  # change to one scenario's N never re-scans the whole grid.
+  # ignoreInit is left at its default (FALSE): the N inputs are rendered by
+  # card_grid *after* these handlers are created, so the first real value
+  # arrives as a NULL -> value transition that ignoreInit = TRUE would swallow.
+  # The all.equal() guard against `stored` absorbs the harmless initial value.
+  observe({
+    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
+    req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1)
+    for (r in seq_len(n_rows_in)) {
+      key <- paste0("n_sync_", r)
+      if (is.null(n_sync_created[[key]])) {
+        n_sync_created[[key]] <- TRUE
+
+        local({
+          n_id      <- paste0("N_", r)
+          n_d       <- debounce(reactive(input[[n_id]]), 400)
+          observeEvent(n_d(), {
+            if (isolate(sync_lock())) return()
+            current_n <- n_d()
+            if (!is.null(current_n) && is.finite(current_n) && current_n >= 1 &&
+                !isTRUE(all.equal(current_n, stored[[n_id]]))) {
+              stored[[n_id]] <- current_n
+              invalidate_results()
+            }
+          }, ignoreNULL = FALSE)
+        })
+      }
+    }
+  })
+
+  # Per-cell watchers: each cell installs five lightweight observeEvents that
+  # depend only on that cell's own inputs. Editing a field triggers just that
+  # field's handler instead of the old O(rows*cols) full-grid rescan.
+  # (ignoreInit left at default FALSE for the same reason as the N watchers.)
+  observe({
+    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
+    n_cols_in <- suppressWarnings(as.integer(input$n_cols %||% NA_integer_))
+    req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1,
+        isTRUE(is.finite(n_cols_in)) && n_cols_in >= 1)
+    for (r in seq_len(n_rows_in)) {
+      for (c in seq_len(n_cols_in)) {
+        key <- paste0("cell_sync_", r, "_", c)
+        if (is.null(cell_sync_created[[key]])) {
+          cell_sync_created[[key]] <- TRUE
+
+          local({
+            cc <- c
+            prefix <- paste0("cell_", r, "_", cc)
+
+            observeEvent(input[[paste0(prefix, "_h1_relation")]], {
+              if (isolate(sync_lock())) return()
+              cur <- input[[paste0(prefix, "_h1_relation")]]
+              if (!is.null(cur) && !identical(cur, stored[[paste0("col_", cc, "_h1_relation")]])) {
+                sync_lock(TRUE)
+                stored[[paste0("col_", cc, "_h1_relation")]] <- cur
+                sync_column_inputs(cc, skip_prefix = prefix)
+                sync_lock(FALSE)
+                invalidate_results()
+              }
+            })
+
+            observeEvent(input[[paste0(prefix, "_h1_ref")]], {
+              if (isolate(sync_lock())) return()
+              cur <- input[[paste0(prefix, "_h1_ref")]]
+              if (!is.null(cur) && is.finite(cur) && !isTRUE(all.equal(cur, stored[[paste0("col_", cc, "_h1_ref")]]))) {
+                sync_lock(TRUE)
+                clamped <- clamp01(cur)
+                stored[[paste0("col_", cc, "_h1_ref")]] <- clamped
+                sync_column_inputs(cc, skip_prefix = prefix)
+                if (!isTRUE(all.equal(cur, clamped)))
+                  updateNumericInput(session, paste0(prefix, "_h1_ref"), value = clamped)
+                sync_lock(FALSE)
+                invalidate_results()
+              }
+            })
+
+            observeEvent(input[[paste0(prefix, "_h1")]], {
+              if (isolate(sync_lock())) return()
+              cur <- input[[paste0(prefix, "_h1")]]
+              if (!is.null(cur) && is.finite(cur) && !isTRUE(all.equal(cur, stored[[paste0("col_", cc, "_h1")]]))) {
+                sync_lock(TRUE)
+                clamped <- clamp01(cur)
+                stored[[paste0("col_", cc, "_h1")]] <- clamped
+                sync_column_inputs(cc, skip_prefix = prefix)
+                if (!isTRUE(all.equal(cur, clamped)))
+                  updateNumericInput(session, paste0(prefix, "_h1"), value = clamped)
+                sync_lock(FALSE)
+                invalidate_results()
+              }
+            })
+          })
+        }
+      }
+    }
+  })
+
+  output$power_curve_plot <- renderPlotly({
+    req(results_valid())
+    req(selected_plot_row(), input$n_cols)
+    r <- selected_plot_row()
+    row_obj <- get_row_sim(paste0("row_sim_", r))
+    req(row_obj)
+
+    overall_powers <- row_obj$power_values
+    use_ratio_pa   <- identical(input$pa_bf_type %||% "ha_vs_ubm", "ha_vs_h0")
+    bf_props <- vapply(seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L)))), function(c) {
+      s <- row_obj$summaries[[c]]
+      if (use_ratio_pa) s$prop_above_threshold_ratio else s$prop_above_threshold
+    }, numeric(1))
+    x <- seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))
+
+    bf_name <- paste0("Bayes factor power (τ = ", fmt_prob(input$bf_threshold), ")")
+
+    plot_ly() |>
+      add_trace(
+        x = x, y = overall_powers,
+        type = "scatter", mode = "lines+markers",
+        name = "Conventional power",
+        line = list(width = 3, color = "#0f766e", shape = "spline", smoothing = 0.6),
+        marker = list(size = 9, color = "#0f766e",
+                      line = list(width = 2, color = "#ffffff")),
+        hovertemplate = "Predictions: %{x}<br>Conventional power: %{y:.4f}<extra></extra>"
+      ) |>
+      add_trace(
+        x = x, y = bf_props,
+        type = "scatter", mode = "lines+markers",
+        name = bf_name,
+        line = list(width = 3, color = "#475569", dash = "dot", shape = "spline", smoothing = 0.6),
+        marker = list(size = 9, color = "#475569", symbol = "diamond",
+                      line = list(width = 2, color = "#ffffff")),
+        hovertemplate = paste0("Predictions: %{x}<br>", bf_name, ": %{y:.4f}<extra></extra>")
+      ) |>
+      add_trace(
+        x = c(NA), y = c(NA),
+        type = "scatter", mode = "lines",
+        name = "Reference (0.5)",
+        line = list(color = "#e3e9f2", dash = "dot", width = 1),
+        showlegend = TRUE, hoverinfo = "skip"
+      ) |>
+      layout(
+        font = list(family = "Inter, Segoe UI, system-ui, sans-serif", color = "#1f2937"),
+        title = list(
+          text = paste0("N = ", row_obj$n_value),
+          x = 0.02, xanchor = "left", y = 0.97,
+          font = list(size = 15, color = "#66768c")
+        ),
+        paper_bgcolor = "#ffffff",
+        plot_bgcolor = "#ffffff",
+        legend = list(
+          orientation = "h", x = 0.5, xanchor = "center", y = -0.18, yanchor = "top",
+          bgcolor = "rgba(255,255,255,0)", font = list(size = 12.5)
+        ),
+        margin = list(l = 64, r = 28, b = 90, t = 50),
+        xaxis = list(
+          title = list(text = "Number of predictions (k)", font = list(size = 13, color = "#66768c")),
+          showgrid = FALSE,
+          zeroline = FALSE,
+          showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
+          ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
+          tickfont = list(size = 12, color = "#66768c"),
+          tickmode = "linear",
+          dtick = max(1L, ceiling(input$n_cols / 15L)),
+          range = list(1, input$n_cols + 0.5)
+        ),
+        yaxis = list(
+          title = list(text = "Power", font = list(size = 13, color = "#66768c")),
+          range = c(0, 1.02),
+          gridcolor = "#eef2f8",
+          zeroline = FALSE,
+          showline = FALSE,
+          tickfont = list(size = 12, color = "#66768c")
+        ),
+        shapes = lapply(c(0.2, 0.5, 0.8), function(yv) {
+          list(type = "line", x0 = min(x), x1 = max(x), y0 = yv, y1 = yv,
+               line = list(color = "#e3e9f2", dash = "dot", width = 1), layer = "below")
+        })
+      ) |>
+      config(displayModeBar = TRUE, displaylogo = FALSE, responsive = TRUE)
+  })
+
+
+  observe({
+    req(input$n_rows)
+    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
+      key <- paste0("plot_handler_", r)
+      if (is.null(handlers_created[[key]])) {
+        handlers_created[[key]] <- TRUE
+
+        local({
+          rr <- r
+          observeEvent(input[[paste0("show_plot_", rr)]], {
+            selected_plot_row(rr)
+            showModal(
+              modalDialog(
+                title = NULL,
+                plotlyOutput("power_curve_plot", height = "470px"),
+                footer = div(
+                  style = "display:flex; justify-content:space-between; align-items:center;",
+                  downloadButton("dl_power_curve", "Save plot",
+                                 style = "background:#0f766e; color:#fff; border:none;"),
+                  modalButton("Dismiss")
+                ),
+                size = "l",
+                easyClose = TRUE
+              )
+            )
+          }, ignoreInit = TRUE)
+        })
+      }
+    }
+  })
+
+  observe({
+    req(input$n_rows, input$n_cols)
+    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
+      for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) {
+        key <- paste0("show_sim_handler_", r, "_", c)
+        if (is.null(show_sim_handlers_created[[key]])) {
+          show_sim_handlers_created[[key]] <- TRUE
+
+          local({
+            rr <- r
+            cc <- c
+
+            observeEvent(input[[paste0("cell_", rr, "_", cc, "_show_sims")]], {
+              row_obj <- get_row_sim(paste0("row_sim_", rr))
+              req(row_obj)
+              sim_obj <- row_obj$summaries[[cc]]
+              raw     <- sim_obj$table
+
+              df <- data.frame(
+                `Count`         = as.integer(raw$Count),
+                `P(outcome)`    = raw$Probability,
+                `BF(H₀ vs UBM)` = raw$BF_H0,
+                `BF(H<sub>A</sub> vs UBM)` = raw$BF_HA,
+                `BF(H<sub>A</sub> vs H<sub>0</sub>)`  = raw$BF_HA_over_H0,
+                check.names = FALSE,
+                stringsAsFactors = FALSE
+              )
+              df <- df[order(-df[["P(outcome)"]]), ]
+
+              wt_med <- function(v, w) {
+                ok  <- !is.na(v) & !is.na(w) & is.finite(v)
+                v   <- v[ok]; w <- w[ok]
+                ord <- order(v)
+                v[ord][which(cumsum(w[ord]) / sum(w) >= 0.5)[1]]
+              }
+              summary_row <- data.frame(
+                `Count`         = "Weighted median",
+                `P(outcome)`    = NA_real_,
+                `BF(H₀ vs UBM)` = wt_med(raw$BF_H0,          raw$Probability),
+                `BF(H<sub>A</sub> vs UBM)` = wt_med(raw$BF_HA,          raw$Probability),
+                `BF(H<sub>A</sub> vs H<sub>0</sub>)`  = wt_med(raw$BF_HA_over_H0,  raw$Probability),
+                check.names = FALSE, stringsAsFactors = FALSE
+              )
+              df[["Count"]] <- as.character(df[["Count"]])
+              df_show <- rbind(df, summary_row)
+
+              n_total <- nrow(raw)
+              dt_id <- paste0("atoms_dt_", rr, "_", cc)
+              output[[dt_id]] <- DT::renderDT({
+                DT::datatable(
+                  df_show,
+                  rownames = FALSE,
+                  escape = FALSE,
+                  options = list(
+                    pageLength = 25,
+                    scrollX = TRUE,
+                    dom = "ltipr",
+                    order = list(),
+                    rowCallback = DT::JS(
+                      "function(row, data, index) {",
+                      "  if (index === this.api().data().length - 1) {",
+                      "    $(row).attr('title', 'Probability-weighted median BF across all outcomes');",
+                      "  }",
+                      "}"
+                    )
+                  ),
+                  class = "compact stripe hover",
+                  selection = "none"
+                ) |>
+                  DT::formatRound("P(outcome)",    digits = 10) |>
+                  DT::formatRound("BF(H₀ vs UBM)", digits = 3)  |>
+                  DT::formatRound("BF(H<sub>A</sub> vs UBM)", digits = 3)  |>
+                  DT::formatRound("BF(H<sub>A</sub> vs H<sub>0</sub>)",  digits = 3)  |>
+                  DT::formatStyle(columns = colnames(df_show), fontSize = "13px") |>
+                  DT::formatStyle(
+                    "Count",
+                    target = "row",
+                    fontWeight = DT::styleEqual("Weighted median", "bold")
+                  )
+              })
+
+              showModal(
+                modalDialog(
+                  title = paste("Scenario", rr, "— Prediction", cc, ": outcome probability table"),
+                  tags$div(
+                    style = "margin-bottom:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#166534;",
+                    HTML(paste0(
+                      "<strong>All ", n_total, " outcomes shown</strong>",
+                      " (counts 0 to ", n_total - 1L, ").",
+                      " Each row is one possible count under the data-generating probability,",
+                      " with the analytic Bayes factor for that outcome.",
+                      " <strong>Probability mass retained: 100%.</strong>"
+                    ))
+                  ),
+                  DT::DTOutput(dt_id),
+                  tags$div(
+                    style = "margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#4b5563;",
+                    HTML("<strong>Weighted median</strong>: the median Bayes factor you would expect to observe if the true parameter is θ<sub>A</sub>. Each possible outcome (count) occurs with probability P(outcome) under θ<sub>A</sub>; the weighted median is the BF at which the cumulative probability first reaches 50%. In other words, in half of all experiments you would obtain a BF <em>below</em> this value, and in half <em>above</em> it.")
+                  ),
+                  footer = modalButton("Close"),
+                  size = "xl",
+                  easyClose = TRUE
+                )
+              )
+            }, ignoreInit = TRUE)
+          })
+        }
+      }
+    }
+  })
+
+  observe({
+    req(input$n_rows, input$n_cols)
+    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
+      for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) {
+        key <- paste0("show_hist_handler_", r, "_", c)
+        if (is.null(show_hist_handlers_created[[key]])) {
+          show_hist_handlers_created[[key]] <- TRUE
+
+          local({
+            rr <- r
+            cc <- c
+
+            observeEvent(input[[paste0("cell_", rr, "_", cc, "_show_hist")]], {
+              row_obj <- get_row_sim(paste0("row_sim_", rr))
+              req(row_obj)
+
+              log_h0 <- row_obj$log_bf_h0_cum[, cc]
+              log_ha <- row_obj$log_bf_ha_cum[, cc]
+              log_ratio <- row_obj$log_bf_ratio_cum[, cc]
+
+              log_h0 <- log_h0[is.finite(log_h0)] / log(10)
+              log_ha <- log_ha[is.finite(log_ha)] / log(10)
+              log_ratio <- log_ratio[is.finite(log_ratio)] / log(10)
+
+              req(length(log_h0) > 0 || length(log_ha) > 0 || length(log_ratio) > 0)
+
+              log_thr <- log10(input$bf_threshold)
+
+              make_single_bf_plot_UNUSED <- function(vals, panel_title, x_label,
+                                              fill_col = "rgba(63,109,241,0.16)",
+                                              line_col = "#356ae6",
+                                              show_threshold = TRUE,
+                                              thr_value = 1) {
+
+                base_font <- list(family = "Inter, Segoe UI, system-ui, sans-serif", color = "#1f2937")
+                title_cfg <- list(
+                  text = paste0("<b>", panel_title, "</b>"),
+                  x = 0.5, xanchor = "center", y = 0.96,
+                  font = list(size = 16, color = "#0f172a")
+                )
+
+                vals <- vals[is.finite(vals)]
+
+                if (length(vals) == 0) {
+                  return(
+                    plot_ly() |>
+                      layout(
+                        font = base_font,
+                        title = title_cfg,
+                        paper_bgcolor = "#ffffff",
+                        plot_bgcolor = "#ffffff",
+                        margin = list(l = 80, r = 35, b = 50, t = 65),
+                        xaxis = list(visible = FALSE),
+                        yaxis = list(visible = FALSE),
+                        annotations = list(
+                          list(
+                            text = "No valid simulations",
+                            x = 0.5, y = 0.5,
+                            xref = "paper", yref = "paper",
+                            showarrow = FALSE,
+                            font = list(size = 14, color = "#6b7280")
+                          )
+                        )
+                      ) |>
+                      config(displayModeBar = TRUE, displaylogo = FALSE, responsive = TRUE)
+                  )
+                }
+
+                p <- plot_ly() |>
+                  add_trace(
+                    type = "violin",
+                    y = vals,
+                    x = rep(x_label, length(vals)),
+                    side = "positive",
+                    width = 0.75,
+                    scalemode = "width",
+                    spanmode = "soft",
+                    points = FALSE,
+                    fillcolor = fill_col,
+                    line = list(width = 1.6, color = line_col),
+                    box = list(visible = FALSE),
+                    meanline = list(visible = FALSE),
+                    hovertemplate = paste0(panel_title,
+                                           "<br>log10(BF): %{y:.3f}<extra></extra>"),
+                    showlegend = FALSE
+                  ) |>
+                  add_boxplot(
+                    y = vals,
+                    x = rep(x_label, length(vals)),
+                    width = 0.22,
+                    boxpoints = FALSE,
+                    fillcolor = "rgba(255,255,255,0.92)",
+                    line = list(width = 1.5, color = line_col),
+                    marker = list(color = line_col),
+                    hovertemplate = paste0(panel_title,
+                                           "<br>log10(BF): %{y:.3f}<extra></extra>"),
+                    showlegend = FALSE
+                  )
+
+                shape_list <- list()
+                annotation_list <- list()
+
+                if (show_threshold && is.finite(thr_value)) {
+                  shape_list <- list(
+                    list(
+                      type = "line", xref = "paper",
+                      x0 = 0, x1 = 1,
+                      y0 = thr_value, y1 = thr_value,
+                      line = list(color = "#0f766e", dash = "dash", width = 2.5),
+                      layer = "below"
+                    )
+                  )
+
+                  annotation_list <- list(
+                    list(
+                      x = 0.02, xref = "paper", xanchor = "left",
+                      y = thr_value, yref = "y", yshift = 9,
+                      text = paste0("evidence threshold = ", fmt(thr_value, digits = 3)),
+                      showarrow = FALSE,
+                      bgcolor = "rgba(240,250,247,0.94)",
+                      bordercolor = "#cfe9e2", borderwidth = 1, borderpad = 3,
+                      font = list(size = 11, color = "#0c5f59")
+                    )
+                  )
+                }
+
+                p |>
+                  layout(
+                    font = base_font,
+                    title = title_cfg,
+                    paper_bgcolor = "#ffffff",
+                    plot_bgcolor = "#ffffff",
+                    margin = list(l = 76, r = 28, b = 46, t = 64),
+                    xaxis = list(
+                      title = "",
+                      type = "category",
+                      showgrid = FALSE,
+                      zeroline = FALSE,
+                      showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
+                      tickfont = list(size = 13, color = "#4d607a")
+                    ),
+                    yaxis = list(
+                      title = list(text = "log₁₀ Bayes factor", font = list(size = 13, color = "#66768c")),
+                      gridcolor = "#eef2f8",
+                      zeroline = TRUE, zerolinecolor = "#dbe3ef", zerolinewidth = 1,
+                      tickfont = list(size = 12, color = "#66768c")
+                    ),
+                    shapes = shape_list,
+                    annotations = annotation_list
+                  ) |>
+                  config(displayModeBar = TRUE, displaylogo = FALSE, responsive = TRUE)
+              }
+
+              bf_prefix   <- if (cc > 1) "j" else ""
+              modal_title <- paste0("Scenario ", rr, " — ",
+                                    if (cc == 1) paste("Prediction", cc)
+                                    else paste0("Joint across predictions 1–", cc))
+
+              s_exact      <- row_obj$summaries[[cc]]
+              exact_ha_ubm <- s_exact$prop_above_threshold
+              exact_ha_h0  <- s_exact$prop_above_threshold_ratio
+
+              hist_data$log_h0          <- log_h0
+              hist_data$log_ha          <- log_ha
+              hist_data$log_ratio       <- log_ratio
+              hist_data$log_thr         <- log_thr
+              hist_data$bf_prefix       <- bf_prefix
+              hist_data$modal_title     <- modal_title
+              hist_data$exact_ha_ubm    <- exact_ha_ubm
+              hist_data$exact_ha_h0     <- exact_ha_h0
+              hist_data$med_log10_h0    <- s_exact$median_log10_h0
+              hist_data$med_log10_ha    <- s_exact$median_log10_ha
+              hist_data$med_log10_ratio <- s_exact$median_log10_ratio
+
+              plot_id <- paste0("bf_raincloud_", rr, "_", cc)
+              output[[plot_id]] <- renderPlot({
+                j <- bf_prefix
+                p1 <- make_gg_violin(log_h0,    paste0("BF(", j, "H<sub>0</sub> vs UBM)"),
+                                     "#cbd5e1", "#475569", log_thr,
+                                     exact_median_log10 = s_exact$median_log10_h0)
+                p2 <- make_gg_violin(log_ha,    paste0("BF(", j, "H<sub>A</sub> vs UBM)"),
+                                     "#ccfbf1", "#0f766e", log_thr,
+                                     exact_pct_above = exact_ha_ubm,
+                                     exact_median_log10 = s_exact$median_log10_ha)
+                p3 <- make_gg_violin(log_ratio, paste0("BF(", j, "H<sub>A</sub> vs ", j, "H<sub>0</sub>)"),
+                                     "#fef3c7", "#b45309", log_thr,
+                                     exact_pct_above = exact_ha_h0,
+                                     exact_median_log10 = s_exact$median_log10_ratio)
+                patchwork::wrap_plots(p1, p2, p3, nrow = 3, ncol = 1)
+              }, res = 110)
+
+              showModal(
+                modalDialog(
+                  title = modal_title,
+                  plotOutput(plot_id, height = "720px"),
+                  footer = div(
+                    style = "display:flex; justify-content:space-between; align-items:center;",
+                    downloadButton("dl_bf_boxplot", "Save plot",
+                                   style = "background:#0f766e; color:#fff; border:none;"),
+                    modalButton("Dismiss")
+                  ),
+                  size = "l",
+                  easyClose = TRUE
+                )
+              )
+            }, ignoreInit = TRUE)
+          })
+        }
+      }
+    }
+  })
+
+  observeEvent(input$show_all_plots, {
+    req(results_valid(), input$n_rows, input$n_cols)
+    n_cols <- input$n_cols
+    thr_val        <- fmt(input$bf_threshold)
+    use_ratio_pa   <- identical(input$pa_bf_type %||% "ha_vs_ubm", "ha_vs_h0")
+    bf_joint_tag   <- if (use_ratio_pa) {
+      if (n_cols > 1) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)"
+    } else {
+      if (n_cols > 1) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)"
+    }
+    bf_trace_label <- paste0("Probability of ", bf_joint_tag, " > ", thr_val)
+    bf_hover_label <- paste0("Probability of ", bf_joint_tag, " > ", thr_val)
+
+    palette <- c("#0f766e", "#475569", "#b45309", "#7c3aed", "#be123c",
+                 "#0e7490", "#4d7c0f", "#a21caf", "#1d4ed8", "#9f1239")
+    p <- plot_ly()
+    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
+      row_obj <- get_row_sim(paste0("row_sim_", r))
+      if (is.null(row_obj)) next
+      col_r   <- palette[((r - 1) %% length(palette)) + 1]
+      n_value <- stored[[paste0("N_", r)]]
+      x       <- seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))
+      bf_props <- vapply(seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L)))), function(c) {
+        s <- row_obj$summaries[[c]]
+        if (use_ratio_pa) s$prop_above_threshold_ratio else s$prop_above_threshold
+      }, numeric(1))
+      p <- p |>
+        add_trace(
+          x = x, y = row_obj$power_values,
+          type = "scatter", mode = "lines+markers",
+          name = "Conventional power",
+          legendgroup = paste0("scenario_", r),
+          legendgrouptitle = list(text = paste0("N = ", n_value), font = list(size = 11, color = "#374151")),
+          line   = list(width = 2.8, color = col_r, shape = "spline", smoothing = 0.6),
+          marker = list(size = 7, color = col_r, line = list(width = 1.5, color = "#ffffff")),
+          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>Power: %{y:.4f}<extra></extra>")
+        ) |>
+        add_trace(
+          x = x, y = bf_props,
+          type = "scatter", mode = "lines+markers",
+          name = "Bayes factor power",
+          legendgroup = paste0("scenario_", r),
+          line   = list(width = 2.2, color = col_r, dash = "dot", shape = "spline", smoothing = 0.6),
+          marker = list(size = 6, color = col_r, symbol = "diamond", line = list(width = 1.5, color = "#ffffff")),
+          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>",
+                                 bf_hover_label, ": %{y:.4f}<extra></extra>")
+        )
+    }
+    p <- p |>
+      layout(
+        font = list(family = "Inter, Segoe UI, system-ui, sans-serif", color = "#1f2937"),
+        paper_bgcolor = "#ffffff", plot_bgcolor = "#ffffff",
+        legend = list(orientation = "v", x = 1.02, xanchor = "left", y = 1, yanchor = "top",
+                      bgcolor = "rgba(248,250,253,0.9)", bordercolor = "#e3eaf3", borderwidth = 1,
+                      font = list(size = 10.5), tracegroupgap = 4,
+                      title = list(text = paste0("Sample size per prediction<br>(BF evidence threshold τ = ", thr_val, ")"), font = list(size = 10.5))),
+        margin = list(l = 64, r = 210, b = 58, t = 28),
+        xaxis = list(
+          title = list(text = "Number of predictions (k)", font = list(size = 13, color = "#66768c")),
+          showgrid = FALSE, zeroline = FALSE,
+          showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
+          ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
+          tickfont = list(size = 12, color = "#66768c"), tickmode = "linear",
+          dtick = max(1L, ceiling(n_cols / 15L)),
+          range = list(0.5, n_cols + 0.5)
+        ),
+        yaxis = list(
+          title = list(text = "Power", font = list(size = 13, color = "#66768c")),
+          range = c(0, 1.02), gridcolor = "#eef2f8", zeroline = FALSE, showline = FALSE,
+          tickfont = list(size = 12, color = "#66768c")
+        ),
+        shapes = lapply(c(0.2, 0.5, 0.8), function(yv)
+          list(type = "line", x0 = 1, x1 = input$n_cols, y0 = yv, y1 = yv,
+               line = list(color = "#e3e9f2", dash = "dot", width = 1), layer = "below"))
+      ) |>
+      config(displayModeBar = TRUE, displaylogo = FALSE, responsive = TRUE)
+
+    all_plots_rv(p)
+    showModal(modalDialog(
+      title = NULL,
+      plotlyOutput("all_power_curves_plot", height = "520px"),
+      footer = div(
+        style = "display:flex; justify-content:space-between; align-items:center;",
+        downloadButton("dl_all_curves", "Save plot",
+                       style = "background:#0f766e; color:#fff; border:none;"),
+        modalButton("Dismiss")
+      ),
+      size = "l", easyClose = TRUE
+    ))
+  }, ignoreInit = TRUE)
+
+  # ---- Heatmap ---------------------------------------------------------------
+  build_heatmap_plot <- function(z_mat, metric_label, colorbar_title, thr, n_vals, n_cols_val) {
+    z_vals <- z_mat[!is.na(z_mat)]
+    z_lo   <- if (length(z_vals) > 0) max(0, floor(min(z_vals) * 20) / 20) else 0
+    col_scale <- list(
+      list(0,    "rgb(220,38,38)"),
+      list(0.25, "rgb(249,115,22)"),
+      list(0.5,  "rgb(250,204,21)"),
+      list(0.75, "rgb(134,239,172)"),
+      list(1,    "rgb(21,128,61)")
+    )
+    plot_ly(
+      x = seq_len(n_cols_val), y = n_vals, z = z_mat,
+      type = "heatmap",
+      colorscale = col_scale,
+      zmin = z_lo, zmax = 1,
+      hovertemplate = paste0("<b>%{y} — prediction %{x}</b><br>", metric_label, ": %{z:.4f}<extra></extra>"),
+      colorbar = list(title = list(text = colorbar_title, side = "right"), tickformat = ".0%")
+    ) |>
+      layout(
+        font  = list(family = "Inter, system-ui, sans-serif", color = "#1f2937"),
+        xaxis = list(title = "Prediction (cumulative)", tickangle = 0, dtick = 1, nticks = min(n_cols_val, 15)),
+        yaxis = list(title = "Sample size per prediction"),
+        paper_bgcolor = "#ffffff", plot_bgcolor = "#ffffff",
+        margin = list(l = 70, r = 20, t = 40, b = 60)
+      ) |>
+      config(displayModeBar = FALSE, responsive = TRUE)
+  }
+
+  observeEvent(input$show_heatmap, {
+    req(results_valid(), input$n_rows, input$n_cols)
+    n_rows <- input$n_rows
+    n_cols <- input$n_cols
+    thr    <- input$bf_threshold
+
+    z_ha   <- matrix(NA_real_, nrow = n_rows, ncol = n_cols)
+    z_h0   <- matrix(NA_real_, nrow = n_rows, ncol = n_cols)
+    z_freq <- matrix(NA_real_, nrow = n_rows, ncol = n_cols)
+    n_vals <- character(n_rows)
+
+    for (r in seq_len(n_rows)) {
+      row_obj <- get_row_sim(paste0("row_sim_", r))
+      n_vals[r] <- paste0("N=", if (!is.null(row_obj)) row_obj$n_value else "?")
+      if (!is.null(row_obj)) {
+        for (c in seq_len(n_cols)) {
+          if (length(row_obj$summaries) >= c) {
+            z_ha[r, c]   <- row_obj$summaries[[c]]$prop_above_threshold
+            z_h0[r, c]   <- row_obj$summaries[[c]]$prop_above_threshold_ratio
+          }
+        }
+        if (length(row_obj$power_values) >= n_cols)
+          z_freq[r, ] <- row_obj$power_values[seq_len(n_cols)]
+      }
+    }
+
+    # Sort rows by numeric N value so Y axis is always in ascending order
+    n_numeric <- as.numeric(sub("N=", "", n_vals))
+    ord <- order(n_numeric)
+    z_ha   <- z_ha[ord, , drop = FALSE]
+    z_h0   <- z_h0[ord, , drop = FALSE]
+    z_freq <- z_freq[ord, , drop = FALSE]
+    n_vals <- n_vals[ord]
+
+    heatmap_data$z_ha       <- z_ha
+    heatmap_data$z_h0       <- z_h0
+    heatmap_data$z_freq     <- z_freq
+    heatmap_data$n_vals     <- n_vals
+    heatmap_data$n_cols_val <- n_cols
+    heatmap_data$thr        <- thr
+
+    joint  <- n_cols > 1
+    ha_lbl <- if (joint) "jH<sub>A</sub>" else "H<sub>A</sub>"
+    h0_lbl <- if (joint) "jH₀" else "H₀"
+
+    p <- build_heatmap_plot(z_ha,
+      metric_label   = paste0("Probability of BF(", ha_lbl, " vs UBM) > ", fmt(thr)),
+      colorbar_title = paste0("Probability of BF(", ha_lbl, " vs UBM) > ", fmt(thr)),
+      thr = thr, n_vals = n_vals, n_cols_val = n_cols)
+
+    heatmap_rv(p)
+    showModal(modalDialog(
+      title = NULL,
+      div(style = "margin-bottom:8px;",
+        radioButtons("heatmap_metric", NULL,
+          choiceNames  = list(
+            tags$span(HTML(paste0("BF(", ha_lbl, " vs UBM)")), style = "font-size:13px;"),
+            tags$span(HTML(paste0("BF(", ha_lbl, " vs ", h0_lbl, ")")), style = "font-size:13px;"),
+            tags$span("Conventional power (all tests significant)", style = "font-size:13px;")
+          ),
+          choiceValues = list("ha_ubm", "ha_h0", "freq"),
+          selected = "ha_ubm", inline = TRUE
+        )
+      ),
+      plotlyOutput("heatmap_plot", height = "420px"),
+      footer = div(
+        style = "display:flex; justify-content:space-between; align-items:center;",
+        downloadButton("dl_heatmap", "Save plot",
+                       style = "background:#0f766e; color:#fff; border:none;"),
+        modalButton("Dismiss")
+      ),
+      size = "l", easyClose = TRUE
+    ))
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$heatmap_metric, {
+    req(!is.null(heatmap_data$z_ha))
+    metric <- input$heatmap_metric
+    thr    <- heatmap_data$thr
+    joint  <- heatmap_data$n_cols_val > 1
+    ha_lbl <- if (joint) "jH<sub>A</sub>" else "H<sub>A</sub>"
+    h0_lbl <- if (joint) "jH₀" else "H₀"
+    if (metric == "ha_ubm") {
+      p <- build_heatmap_plot(heatmap_data$z_ha,
+        metric_label   = paste0("Probability of BF(", ha_lbl, " vs UBM) > ", fmt(thr)),
+        colorbar_title = paste0("Probability of BF(", ha_lbl, " vs UBM) > ", fmt(thr)),
+        thr = thr, n_vals = heatmap_data$n_vals, n_cols_val = heatmap_data$n_cols_val)
+    } else if (metric == "ha_h0") {
+      p <- build_heatmap_plot(heatmap_data$z_h0,
+        metric_label   = paste0("Probability of BF(", ha_lbl, " vs ", h0_lbl, ") > ", fmt(thr)),
+        colorbar_title = paste0("Probability of BF(", ha_lbl, " vs ", h0_lbl, ") > ", fmt(thr)),
+        thr = thr, n_vals = heatmap_data$n_vals, n_cols_val = heatmap_data$n_cols_val)
+    } else {
+      p <- build_heatmap_plot(heatmap_data$z_freq,
+        metric_label   = "Conventional power (all tests significant)",
+        colorbar_title = "Conventional power",
+        thr = thr, n_vals = heatmap_data$n_vals, n_cols_val = heatmap_data$n_cols_val)
+    }
+    heatmap_rv(p)
+  }, ignoreInit = TRUE)
+
+  # ---- N-finder --------------------------------------------------------------
+  observeEvent(input$nf_run, {
+    req(is.finite(input$nf_target), input$nf_target > 0, input$nf_target < 1)
+    req(is.finite(input$nf_max_n),  as.integer(input$nf_max_n) >= 1)
+    req(is.finite(input$alpha),        input$alpha > 0)
+    req(is.finite(input$bf_threshold), input$bf_threshold > 0)
+    req(is.finite(input$h1_wiggle),    input$h1_wiggle > 0)
+    target   <- input$nf_target
+    max_n    <- as.integer(input$nf_max_n)
+    pred_idx <- max(1L, safe_num(as.integer(isolate(input$n_cols)), 1L))
+    n_cols   <- pred_idx
+
+    nf_mem$nf_target  <- input$nf_target
+    nf_mem$nf_max_n   <- input$nf_max_n
+    nf_mem$nf_bf_type <- input$nf_bf_type
+    nf_k     <- isolate(input$bf_threshold)
+    log_thr  <- log(nf_k)
+    bf_type  <- if (!is.null(input$nf_bf_type)) input$nf_bf_type else "ha_vs_ubm"
+    min_sep  <- safe_num(isolate(input$h1_wiggle), 0.000001)
+
+    # Build column settings from per-prediction inputs (editable in Sample Size tab).
+    bf_cols <- lapply(seq_len(pred_idx), function(i) {
+      hyp     <- get_effective_hypotheses(i)
+      p_true  <- input[[paste0("nf_p_true_", i)]] %||% (stored[[paste0("col_", i, "_h1")]] %||% 0.5)
+      h1_rel  <- input[[paste0("nf_h1_rel_", i)]] %||% hyp$h1_relation
+      theta_0 <- input[[paste0("nf_h1_ref_", i)]] %||% hyp$h0_ref
+      h0_rel  <- if (identical(h1_rel, "≥")) "≤" else "≥"
+      h0_ref  <- theta_0
+      h1_ref  <- theta_0 + if (identical(h1_rel, "≥")) min_sep else -min_sep
+      list(
+        p_true      = p_true,
+        h0_ref      = h0_ref, h0_relation = h0_rel,
+        h1_ref      = h1_ref, h1_relation = h1_rel,
+        alpha_eff   = if (isTRUE(input$use_bonferroni)) input$alpha / i else input$alpha
+      )
+    })
+
+    # Memoised BF evaluator: cache by N so repeated calls cost nothing extra.
+    bf_cache <- new.env(hash = TRUE, parent = emptyenv())
+    eval_bf_full <- function(n) {
+      key <- as.character(n)
+      if (exists(key, envir = bf_cache, inherits = FALSE))
+        return(get(key, envir = bf_cache, inherits = FALSE))
+      conv_h_val <- isolate(input$conv_h) %||% 0.01
+      p <- list(r = 1, n_value = n, n_cols = pred_idx,
+                log_thr = log_thr, n_draw = 0L, conv_h = as.numeric(conv_h_val), cols = bf_cols)
+      result <- tryCatch(compute_row_from_params(p), error = function(e) NULL)
+      assign(key, result, envir = bf_cache, inherits = FALSE)
+      result
+    }
+
+    # Lightweight frequentist evaluation — only pbinom calls, no BF computation
+    eval_freq_only <- function(n) {
+      tryCatch(
+        prod(vapply(seq_len(pred_idx), function(c) {
+          col <- bf_cols[[c]]
+          alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
+          exact_binom_power(
+            n = n, p_true = col$p_true, p0 = col$h0_ref,
+            alpha = col$alpha_eff, alternative = alternative_val
+          )
+        }, numeric(1))),
+        error = function(e) NA_real_
+      )
+    }
+
+    use_par  <- isTRUE(input$use_parallel)
+    nf_cores <- if (use_par) max(1L, parallel::detectCores(logical = FALSE) - 1L) else 1L
+
+    session$sendCustomMessage("show_computing_overlay",
+      list(title = "Searching for minimum N...",
+           sub = if (use_par && nf_cores > 1) paste0("Using ", nf_cores, " cores") else "Single core"))
+    on.exit(session$sendCustomMessage("hide_computing_overlay", list()), add = TRUE)
+
+    # Search helper: multi-round parallel bisection.
+    # Each round evaluates n_cores interior points in parallel, narrowing the bracket
+    # by a factor of ~n_cores per round → converges in log_{n_cores}(max_n) parallel
+    # rounds instead of log_2(max_n) sequential steps. With n_cores=1 falls back to
+    # plain binary search.
+    nf_search <- function(eval_fn, max_n, n_cores) {
+      top <- eval_fn(max_n)
+      if (is.na(top) || top < target) return(NA_integer_)
+      lo <- 1L; hi <- as.integer(max_n)
+      while (hi - lo > 1L) {
+        n_pts <- min(n_cores, hi - lo - 1L)
+        pts   <- unique(as.integer(round(
+          seq(lo, hi, length.out = n_pts + 2L)[-c(1L, n_pts + 2L)]
+        )))
+        pts <- pts[pts > lo & pts < hi]
+        if (length(pts) == 0L) break
+        if (length(pts) == 1L || n_cores <= 1L) {
+          val <- eval_fn(pts[1L])
+          if (!is.na(val) && val >= target) hi <- pts[1L] else lo <- pts[1L]
+        } else {
+          vals <- parallel::mclapply(as.list(pts), eval_fn, mc.cores = length(pts))
+          vals <- vapply(vals, function(v)
+            if (is.null(v) || is.na(v)) NA_real_ else as.numeric(v), numeric(1))
+          above <- which(!is.na(vals) & vals >= target)
+          if (length(above) == 0L) {
+            lo <- pts[length(pts)]
+          } else {
+            idx <- min(above)
+            hi  <- pts[idx]
+            if (idx > 1L) lo <- pts[idx - 1L]
+          }
+        }
+      }
+      hi
+    }
+
+    bf_prop <- function(r) {
+      if (is.null(r)) return(NA_real_)
+      s <- r$summaries[[pred_idx]]
+      if (bf_type == "ha_vs_h0") s$prop_above_threshold_ratio else s$prop_above_threshold
+    }
+
+    # Frequentist search first — near-instant (pure pbinom, no BF computation).
+    n_freq <- nf_search(eval_freq_only, max_n, 1L)
+
+    # BF search: use n_freq as the upper bound when possible.
+    # BF power almost always reaches the target at a smaller N than statistical power
+    # (the whole point of the paper), so searching [1, n_freq] instead of [1, max_n]
+    # makes each eval_bf_full call cheaper (O(N²) outcome pairs) and needs fewer rounds.
+    bf_eval <- function(n) bf_prop(eval_bf_full(n))
+    bf_upper <- if (!is.na(n_freq) && isTRUE(bf_eval(n_freq) >= target)) n_freq else max_n
+    n_bayes <- nf_search(bf_eval, bf_upper, nf_cores)
+
+    pred_label <- if (pred_idx == 1) "single prediction"
+                  else paste0("joint across predictions 1–", pred_idx)
+
+    thr_display <- nf_k
+    bf_joint <- "Bayes factor power"
+    label_bayes <- if (bf_type == "ha_vs_h0")
+      paste0(bf_joint, " (", if (pred_idx > 1) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)", " > ", thr_display, ")")
+    else
+      paste0(bf_joint, " (", if (pred_idx > 1) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)", " > ", thr_display, ")")
+    label_freq  <- {
+      h0_ref_val <- bf_cols[[1]]$h0_ref
+      h0_rel_val <- bf_cols[[1]]$h0_relation
+      if (pred_idx > 1) "Conventional power (all tests significant)" else "Conventional power"
+    }
+
+    make_row <- function(label, n_val, power_val, total_participants, accent_col) {
+      if (is.na(n_val)) {
+        tags$tr(
+          tags$td(tags$strong(HTML(label))),
+          tags$td(colspan = "3",
+            tags$span(style = "color:#b45309;", paste0("Not achievable within N = ", max_n)),
+            tags$span(style = "color:#9ca3af; font-size:12px; margin-left:6px;",
+                      "— try increasing 'Max N to search' or adding more predictions")
+          )
+        )
+      } else {
+        tags$tr(
+          tags$td(tags$strong(HTML(label))),
+          tags$td(style = paste0("color:", accent_col, "; font-weight:600;"), n_val),
+          tags$td(paste0(round(power_val * 100, 2), "%")),
+          tags$td(style = "color:#6b7280;", total_participants)
+        )
+      }
+    }
+
+    actual_bayes <- if (!is.na(n_bayes)) bf_prop(eval_bf_full(n_bayes)) else NA_real_
+    actual_freq  <- if (!is.na(n_freq)) eval_freq_only(n_freq) else NA_real_
+
+    # Compute BF distributions for violin plot (re-run at n_bayes with n_draw > 0)
+    nf_bf_data_rv(NULL)
+    if (!is.na(n_bayes)) {
+      n_draw_plot <- max(500L, as.integer(isolate(2000L) %||% 2000L))
+      conv_h <- as.numeric(isolate(input$conv_h) %||% 0.01)
+      p_plot <- list(r = 1, n_value = n_bayes, n_cols = pred_idx,
+                     log_thr = log_thr, n_draw = n_draw_plot, conv_h = conv_h, cols = bf_cols)
+      res_plot <- tryCatch(compute_row_from_params(p_plot), error = function(e) NULL)
+      if (!is.null(res_plot)) {
+        to_log10 <- function(v) { v <- v[is.finite(v)]; v / log(10) }
+        s_exact  <- eval_bf_full(n_bayes)$summaries[[pred_idx]]
+        nf_bf_data_rv(list(
+          log_h0    = to_log10(res_plot$log_bf_h0_cum[,    pred_idx]),
+          log_ha    = to_log10(res_plot$log_bf_ha_cum[,    pred_idx]),
+          log_ratio = to_log10(res_plot$log_bf_ratio_cum[, pred_idx]),
+          log_thr   = log10(nf_k),
+          pred_idx  = pred_idx,
+          exact_ha_ubm   = s_exact$prop_above_threshold,
+          exact_h0_ubm   = NULL,
+          exact_ha_h0    = s_exact$prop_above_threshold_ratio,
+          med_log10_h0    = s_exact$median_log10_h0,
+          med_log10_ha    = s_exact$median_log10_ha,
+          med_log10_ratio = s_exact$median_log10_ratio
+        ))
+      }
+    }
+
+    savings_pct <- if (!is.na(n_bayes) && !is.na(n_freq) && n_freq > 0)
+      round((n_freq - n_bayes) / n_freq * 100, 1) else NA_real_
+    savings_n   <- if (!is.na(n_bayes) && !is.na(n_freq)) n_freq - n_bayes else NA_integer_
+
+    result_ui <- div(
+      style = "margin-top:14px;",
+      tags$p(style = "font-size:13px; color:#6b7280; margin-bottom:2px;",
+             paste0("Target: ", round(target * 100, 1), "% — ", pred_label)),
+      tags$p(style = "font-size:12px; color:#9ca3af; margin-bottom:6px;",
+             "N is the number of participants per prediction (single group). Total = N × number of predictions."),
+      div(style = "margin-top:14px; padding-top:10px; border-top:2px solid #e5e7eb;",
+        tags$table(
+          style = "width:100%; border-collapse:collapse; font-size:14px;",
+          tags$thead(
+            tags$tr(style = "border-bottom:2px solid #e5e7eb;",
+              tags$th(style = "text-align:left; padding:6px 8px;", "Method"),
+              tags$th(style = "text-align:left; padding:6px 8px;", "Min N (per prediction)"),
+              tags$th(style = "text-align:left; padding:6px 8px;", "Actual power"),
+              tags$th(style = "text-align:left; padding:6px 8px;", "Total participants")
+            )
+          ),
+          tags$tbody(
+            make_row(label_bayes,
+                     n_bayes, actual_bayes,
+                     if (!is.na(n_bayes)) paste0(n_bayes * pred_idx,
+                       " (", n_bayes, " × ", pred_idx, ")") else "—",
+                     "#16a34a"),
+            make_row(label_freq,
+                     n_freq,  actual_freq,
+                     if (!is.na(n_freq))  paste0(n_freq  * pred_idx,
+                       " (", n_freq,  " × ", pred_idx, ")") else "—",
+                     "#2563eb")
+          )
+        ),
+        if (!is.na(savings_pct) && savings_n > 0)
+          div(style = "margin-top:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#166534;",
+              tags$strong(paste0(savings_pct, "% fewer participants ")),
+              paste0("with the joint Bayes factor design vs. conventional power analysis",
+                     " — saving ", savings_n * pred_idx, " participants in total",
+                     " (", savings_n, " fewer per prediction)"))
+        else if (!is.na(savings_pct) && savings_n <= 0) {
+          ratio_lbl <- if (!is.na(n_bayes) && !is.na(n_freq) && n_freq > 0)
+            paste0("1 : ", round(n_bayes / n_freq, 2))
+          else "—"
+          div(style = "margin-top:10px; padding:8px 12px; background:#fefce8; border:1px solid #fde68a; border-radius:6px; font-size:13px; color:#92400e;",
+              "Conventional vs. Bayes factor design: ",
+              tags$strong(ratio_lbl),
+              " — conventional power analysis requires fewer participants here.")
+        }
+      ),
+      if (!is.na(n_bayes))
+        div(style = "margin-top:18px; padding-top:10px; border-top:2px solid #e5e7eb;",
+          div(style = "margin-bottom:6px; font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:0.06em; text-transform:uppercase;",
+              paste0("BF distribution at N = ", n_bayes)),
+          div(style = "margin-bottom:4px;",
+            radioButtons("nf_bf_plot_type", NULL,
+              choiceNames  = if (pred_idx > 1)
+                list(HTML("BF(jH<sub>A</sub> vs UBM)"),
+                     HTML("BF(H₀ vs UBM)"),
+                     HTML("BF(jH<sub>A</sub> vs jH<sub>0</sub>)"))
+              else
+                list(HTML("BF(H<sub>A</sub> vs UBM)"),
+                     HTML("BF(H₀ vs UBM)"),
+                     HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)")),
+              choiceValues = list("ha_vs_ubm", "h0_vs_ubm", "ha_vs_h0"),
+              selected = nf_mem$nf_bf_plot_type %||% "ha_vs_ubm", inline = TRUE)
+          ),
+          plotOutput("nf_bf_violin", height = "260px")
+        )
+    )
+
+    nf_result_rv(result_ui)
+    nf_results_valid(TRUE)
+  }, ignoreInit = TRUE)
+
+  observe({
+    if (!is.null(nf_result_rv()) && !isTRUE(nf_results_valid())) {
+      shinyjs::show("nf_stale_warning")
+    } else {
+      shinyjs::hide("nf_stale_warning")
+    }
+  })
+
+  observeEvent(input$nf_bf_plot_type,  { nf_mem$nf_bf_plot_type  <- input$nf_bf_plot_type  }, ignoreInit = TRUE)
+  observeEvent(input$nf_target,        { nf_mem$nf_target        <- input$nf_target        }, ignoreInit = TRUE)
+  observeEvent(input$nf_max_n,         { nf_mem$nf_max_n         <- input$nf_max_n         }, ignoreInit = TRUE)
+
+  observeEvent(input$nf_bf_type, {
+    nf_mem$nf_bf_type <- input$nf_bf_type
+    if (!is.null(nf_result_rv())) {
+      nf_results_valid(FALSE)
+      blink_stale("nf_stale_warning")
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(list(input$nf_target, input$nf_max_n), {
+    if (!is.null(nf_result_rv())) {
+      nf_results_valid(FALSE)
+      blink_stale("nf_stale_warning")
+    }
+  }, ignoreInit = TRUE)
+
+  # ---- Download CSV ----------------------------------------------------------
+  output$download_results <- downloadHandler(
+    filename = function() paste0("bf_power_results_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv"),
+    content  = function(file) {
+      req(has_results())
+      n_rows <- isolate(input$n_rows)
+      n_cols <- isolate(input$n_cols)
+
+      rows <- lapply(seq_len(n_rows), function(r) {
+        row_obj <- get_row_sim(paste0("row_sim_", r))
+        if (is.null(row_obj)) return(NULL)
+        lapply(seq_len(n_cols), function(c) {
+          s   <- if (length(row_obj$summaries) >= c) row_obj$summaries[[c]] else NULL
+          hyp <- isolate(get_effective_hypotheses(c))
+          data.frame(
+            scenario              = r,
+            prediction            = c,
+            N                     = row_obj$n_value,
+            p_A                   = isolate(stored[[paste0("col_", c, "_h1")]]),
+            h0_relation           = hyp$h0_relation,
+            h0_ref                = hyp$h0_ref,
+            h1_relation           = hyp$h1_relation,
+            h1_ref                = hyp$h1_ref,
+            freq_power            = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
+            prop_bf_above_thr     = if (!is.null(s)) s$prop_above_threshold else NA_real_,
+            mean_bf_h0_vs_ubm     = if (!is.null(s)) s$mean_bf_h0           else NA_real_,
+            mean_bf_ha_vs_ubm     = if (!is.null(s)) s$mean_bf_ha           else NA_real_,
+            mean_bf_ha_vs_h0      = if (!is.null(s)) s$mean_bf_ratio        else NA_real_,
+            median_bf_h0_vs_ubm   = if (!is.null(s)) s$median_bf_h0         else NA_real_,
+            median_bf_ha_vs_ubm   = if (!is.null(s)) s$median_bf_ha         else NA_real_,
+            median_bf_ha_vs_h0    = if (!is.null(s)) s$median_bf_ratio      else NA_real_,
+            bf_threshold          = isolate(input$bf_threshold),
+            stringsAsFactors = FALSE
+          )
+        })
+      })
+
+      df <- do.call(rbind, do.call(c, Filter(Negate(is.null), rows)))
+      write.csv(df, file, row.names = FALSE)
+    }
+  )
+
+  # ---- Download PDF (APA table) -----------------------------------------------
+  output$download_results_docx <- downloadHandler(
+    filename = function() paste0("bf_power_results_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".zip"),
+    content  = function(file) {
+      req(results_valid())
+      n_rows <- isolate(input$n_rows)
+      n_cols <- isolate(input$n_cols)
+      thr    <- isolate(input$bf_threshold)
+      alpha  <- safe_num(isolate(input$alpha), 0.05)
+
+      fmt_pct <- function(x) if (is.na(x) || !is.finite(x)) "---" else paste0(round(x * 100, 1), "\\%")
+      fmt_bf  <- function(x) {
+        if (is.na(x) || !is.finite(x) || x <= 0) return("---")
+        ex <- floor(log10(x))
+        if (ex == 0) return(as.character(round(x, 1)))
+        m <- round(x / 10^ex, 1)
+        paste0("$", m, " \\times 10^{", ex, "}$")
+      }
+      get_at <- function(row_obj, p) {
+        s <- if (length(row_obj$summaries) >= p) row_obj$summaries[[p]] else NULL
+        fp <- if (!is.null(row_obj) && length(row_obj$power_values) >= p) row_obj$power_values[p] else NA_real_
+        list(bf = fmt_pct(if (!is.null(s)) s$prop_above_threshold else NA_real_),
+             freq = fmt_pct(fp),
+             med  = fmt_bf (if (!is.null(s)) s$median_bf_ha else NA_real_))
+      }
+
+      p_1 <- 1L
+      p_h <- max(2L, round(n_cols / 2))
+      p_f <- n_cols
+      milestones <- unique(c(p_1, p_h, p_f))
+      n_mil <- length(milestones)
+
+      df <- do.call(rbind, Filter(Negate(is.null), lapply(seq_len(n_rows), function(r) {
+        row_obj <- get_row_sim(paste0("row_sim_", r))
+        if (is.null(row_obj)) return(NULL)
+        vals <- unlist(lapply(milestones, function(p) {
+          g <- get_at(row_obj, p); c(g$bf, g$freq, g$med)
+        }))
+        as.data.frame(t(c(r, row_obj$n_value, vals)), stringsAsFactors = FALSE)
+      })))
+
+      mil_labels <- vapply(milestones, function(m) {
+        if (m == 1L) "1 prediction" else paste0(m, " predictions")
+      }, character(1))
+      spanners <- paste(vapply(seq_along(milestones), function(i) {
+        paste0("\\multicolumn{3}{c}{", mil_labels[i], "}")
+      }, character(1)), collapse = " & ")
+
+      cmidrules <- paste(vapply(seq_len(n_mil), function(i) {
+        s <- 3 + (i-1)*3
+        paste0("\\cmidrule(lr){", s, "-", s+2, "}")
+      }, character(1)), collapse = " ")
+
+      grp_hdr <- paste(rep("BF power & Conv.\\ power & Median BF", n_mil), collapse = " & ")
+      col_spec <- paste0("cc", paste(rep("ccc", n_mil), collapse=""))
+
+      note_txt <- paste0(
+        "\\textit{Note.} Each row is one sample-size scenario ($N$ per group). ",
+        "Columns show results at 1, approximately half, and all predictions (joint). ",
+        "Bayes factor power = proportion of outcomes with $\\mathrm{BF}(H_A~\\mathrm{vs~UBM}) >", thr, "$. ",
+        "Conventional power = probability all predictions simultaneously significant (exact binomial test). ",
+        "Median BF = weighted median $\\mathrm{BF}(H_A~\\mathrm{vs~UBM})$. ",
+        "$\\alpha = ", alpha, "$."
+      )
+
+      n_total_cols <- 2 + n_mil * 3
+      cont_hdr <- paste0(
+        "\\multicolumn{", n_total_cols, "}{l}{\\footnotesize\\textit{(continued)}} \\\\\n",
+        "\\toprule\n",
+        "Scenario & $N$ & ", spanners, " \\\\\n",
+        cmidrules, "\n",
+        " & & ", grp_hdr, " \\\\\n",
+        "\\midrule\n"
+      )
+      tex <- paste0(
+        "\\documentclass[11pt]{article}\n",
+        "\\usepackage[landscape, margin=0.5in]{geometry}\n",
+        "\\usepackage{booktabs}\n",
+        "\\usepackage{textcomp}\n",
+        "\\usepackage{amsmath}\n",
+        "\\usepackage{longtable}\n",
+        "\\usepackage{caption}\n",
+        "\\captionsetup{labelfont=bf, textfont=it, labelsep=newline, singlelinecheck=false, justification=raggedright}\n",
+        "\\setlength{\\tabcolsep}{5pt}\n",
+        "\\begin{document}\n",
+        "\\small\n",
+        "\\begin{longtable}[c]{", col_spec, "}\n",
+        "\\caption{Power Analysis Results} \\\\\n",
+        "\\toprule\n",
+        "Scenario & $N$ & ", spanners, " \\\\\n",
+        cmidrules, "\n",
+        " & & ", grp_hdr, " \\\\\n",
+        "\\midrule\n",
+        "\\endfirsthead\n",
+        cont_hdr,
+        "\\endhead\n",
+        "\\midrule\n",
+        "\\multicolumn{", n_total_cols, "}{r}{\\footnotesize\\textit{(continued on next page)}} \\\\\n",
+        "\\endfoot\n",
+        "\\bottomrule\n",
+        "\\multicolumn{", n_total_cols, "}{p{\\linewidth}}{\\footnotesize ", note_txt, "} \\\\\n",
+        "\\endlastfoot\n"
+      )
+      for (i in seq_len(nrow(df)))
+        tex <- paste0(tex, paste(as.character(df[i,]), collapse=" & "), " \\\\\n")
+      tex <- paste0(tex,
+        "\\end{longtable}\n",
+        "\\end{document}\n"
+      )
+
+      tmp_dir  <- tempdir()
+      tex_file <- file.path(tmp_dir, "apa_table.tex")
+      writeLines(tex, tex_file)
+      system2("pdflatex",
+              args = c("-interaction=nonstopmode", paste0("-output-directory=", tmp_dir), tex_file),
+              stdout = FALSE, stderr = FALSE)
+      pdf_out <- file.path(tmp_dir, "apa_table.pdf")
+      if (file.exists(pdf_out)) {
+        zip_file <- file.path(tmp_dir, "apa_table_download.zip")
+        withr::with_dir(tmp_dir, zip(zip_file, files = c("apa_table.pdf", "apa_table.tex")))
+        file.copy(zip_file, file, overwrite = TRUE)
+      }
+    }
+  )
+
+
+  # ---- Download PDF: BF boxplot -----------------------------------------------
+  output$dl_bf_boxplot <- downloadHandler(
+    filename = function() {
+      paste0("bf_boxplot_", gsub("[^a-zA-Z0-9]", "_", hist_data$modal_title), ".pdf")
+    },
+    content = function(file) {
+      req(!is.null(hist_data$log_h0))
+      j <- hist_data$bf_prefix
+      p1 <- make_gg_violin(hist_data$log_h0,    paste0("BF(", j, "H<sub>0</sub> vs UBM)"),
+                           "#cbd5e1", "#475569", hist_data$log_thr,
+                           exact_median_log10 = hist_data$med_log10_h0)
+      p2 <- make_gg_violin(hist_data$log_ha,    paste0("BF(", j, "H<sub>A</sub> vs UBM)"),
+                           "#ccfbf1", "#0f766e", hist_data$log_thr,
+                           exact_pct_above = hist_data$exact_ha_ubm,
+                           exact_median_log10 = hist_data$med_log10_ha)
+      p3 <- make_gg_violin(hist_data$log_ratio, paste0("BF(", j, "H<sub>A</sub> vs ", j, "H<sub>0</sub>)"),
+                           "#fef3c7", "#b45309", hist_data$log_thr,
+                           exact_pct_above = hist_data$exact_ha_h0,
+                           exact_median_log10 = hist_data$med_log10_ratio)
+      combined <- patchwork::wrap_plots(p1, p2, p3, nrow = 3, ncol = 1)
+      grDevices::cairo_pdf(file, width = 8, height = 9)
+      print(combined)
+      grDevices::dev.off()
+    }
+  )
+
+  # ---- PDF helpers ------------------------------------------------------------
+  make_pdf_setup <- function() {
+    list(
+      n_rows   = isolate(input$n_rows),
+      n_cols   = isolate(input$n_cols),
+      thr      = isolate(input$bf_threshold),
+      pal      = c("#0f766e","#c2410c","#1d4ed8","#a16207","#7c3aed",
+                   "#0e7490","#be123c","#4d7c0f","#a21caf","#374151"),
+      heat_cols = colorRampPalette(c("#dc2626","#facc15","#22c55e"))(100)
+    )
+  }
+  pdf_open <- function(file, width = 10, height = 6.5) {
+    if (isTRUE(capabilities("cairo"))) cairo_pdf(file, width = width, height = height)
+    else                                pdf(file, width = width, height = height, useDingbats = FALSE)
+  }
+
+  # ---- Download PDF: heatmap --------------------------------------------------
+  output$dl_heatmap <- downloadHandler(
+    filename = function() {
+      paste0("heatmap_k", isolate(input$bf_threshold), "_",
+             format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf")
+    },
+    content = function(file) {
+      req(!is.null(heatmap_data$z_ha))
+      s         <- make_pdf_setup()
+      thr       <- heatmap_data$thr
+      metric    <- isolate(input$heatmap_metric)
+      z_mat     <- switch(metric,
+                     ha_h0  = heatmap_data$z_h0,
+                     freq   = heatmap_data$z_freq,
+                     heatmap_data$z_ha)
+      n_vals    <- heatmap_data$n_vals
+      n_rows    <- nrow(z_mat)
+      n_cols    <- ncol(z_mat)
+      ha_txt  <- if (n_cols > 1) "jHA" else "HA"
+      h0_txt  <- if (n_cols > 1) "jH0" else "H0"
+      thr_lbl   <- switch(metric,
+                     ha_h0  = paste0("BF(", ha_txt, " vs ", h0_txt, ") > ", round(thr, 2)),
+                     freq   = "Conventional power (all tests significant)",
+                     paste0("BF(", ha_txt, " vs UBM) > ", round(thr, 2)))
+      heat_cols <- s$heat_cols
+      pdf_open(file)
+      old_par <- par(no.readonly = TRUE)
+      on.exit({ par(old_par); dev.off() }, add = TRUE)
+      left_mar <- max(nchar(n_vals)) * 0.55 + 2
+      par(mar = c(4.5, left_mar, 1, 7.5), las = 1, family = "sans", cex = 0.9)
+      image(x = seq_len(n_cols), y = seq_len(n_rows), z = t(z_mat),
+            col = heat_cols, zlim = c(0, 1),
+            xlab = "Number of predictions (k)", ylab = "Sample size per prediction",
+            main = "", axes = FALSE)
+      axis(1, at = seq_len(n_cols), cex.axis = 0.8)
+      axis(2, at = seq_len(n_rows), labels = n_vals, cex.axis = 0.8)
+      box()
+      usr    <- par("usr")
+      bar_x0 <- usr[2] + 0.4; bar_x1 <- usr[2] + 0.75
+      bar_y  <- seq(usr[3], usr[4], length.out = 101)
+      for (i in seq_len(100))
+        rect(bar_x0, bar_y[i], bar_x1, bar_y[i + 1], col = heat_cols[i], border = NA, xpd = TRUE)
+      rect(bar_x0, bar_y[1], bar_x1, bar_y[101], xpd = TRUE)
+      text(bar_x1 + 0.15, c(bar_y[1], bar_y[51], bar_y[101]),
+           c("0", "0.5", "1"), xpd = TRUE, cex = 0.75, adj = 0)
+      text(bar_x1 + 0.15, bar_y[101] + (bar_y[101] - bar_y[1]) * 0.07,
+           "Power", xpd = TRUE, cex = 0.72, adj = 0, font = 2)
+    }
+  )
+
+  # ---- Download PDF: all scenarios overlay ------------------------------------
+  output$dl_all_curves <- downloadHandler(
+    filename = function() {
+      paste0("power_all_k", isolate(input$bf_threshold), "_",
+             format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf")
+    },
+    content = function(file) {
+      req(results_valid())
+      s        <- make_pdf_setup()
+      n_rows   <- s$n_rows; n_cols <- s$n_cols; thr <- s$thr; pal <- s$pal
+      row_objs <- lapply(seq_len(n_rows), function(r)
+        isolate(get_row_sim(paste0("row_sim_", r))))
+      n_vals   <- vapply(row_objs, function(ro)
+        if (!is.null(ro)) paste0("N=", ro$n_value) else "N=?", character(1))
+      bf_vec   <- function(ro) vapply(seq_len(n_cols), function(c)
+        if (length(ro$summaries) >= c) ro$summaries[[c]]$prop_above_threshold
+        else NA_real_, numeric(1))
+      valid_rows <- which(!vapply(row_objs, is.null, logical(1)))
+      n_scen     <- length(valid_rows)
+      pdf_open(file, width = 10, height = 6.5)
+      old_par <- par(no.readonly = TRUE)
+      on.exit({ par(old_par); dev.off() }, add = TRUE)
+      legend_right <- function(...) {
+        x_leg <- grconvertX(par("plt")[2] + 0.015, from = "nfc", to = "user")
+        y_leg <- grconvertY(par("plt")[4],          from = "nfc", to = "user")
+        legend(x_leg, y_leg, xpd = TRUE, bty = "n", ...)
+      }
+      right_mar <- if (n_scen > 10) 20 else 15
+      par(mar = c(5, 5.5, 4, right_mar), las = 0, family = "sans", cex = 1.2)
+      plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
+           xlab = "Number of predictions (k)", ylab = "Power",
+           main = "",
+           xaxt = "n")
+      axis(1, at = seq_len(n_cols))
+      abline(h = c(0.2, 0.5, 0.8), col = "#e3e9f2", lty = 3)
+      for (r in valid_rows) {
+        col_r <- pal[((r - 1) %% length(pal)) + 1]
+        ro_r  <- row_objs[[r]]
+        lines(seq_len(n_cols), bf_vec(ro_r), lwd = 2, col = col_r)
+        points(seq_len(n_cols), bf_vec(ro_r), pch = 19, cex = 0.85, col = col_r)
+        lines(seq_len(n_cols), ro_r$power_values[seq_len(n_cols)], lwd = 2, lty = 2, col = col_r)
+        points(seq_len(n_cols), ro_r$power_values[seq_len(n_cols)], pch = 23, cex = 0.85, col = col_r, bg = "white")
+      }
+      if (n_scen > 0) {
+        legend_right(legend = n_vals[valid_rows], lwd = 2, pch = 19,
+                     cex = 1.0, col = pal[((valid_rows - 1) %% length(pal)) + 1],
+                     ncol = if (n_scen > 10) 2L else 1L, title = "Sample size per prediction")
+        x_leg  <- grconvertX(par("plt")[2] + 0.015, from = "nfc", to = "user")
+        y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
+        legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
+               lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
+               legend = c("Conventional power", "Bayes factor power"),
+               col = "grey30", yjust = 0)
+      }
+    }
+  )
+
+  # ---- Download PDF: single scenario power curve ------------------------------
+  output$dl_power_curve <- downloadHandler(
+    filename = function() {
+      r  <- isolate(selected_plot_row())
+      ro <- isolate(get_row_sim(paste0("row_sim_", r)))
+      n  <- if (!is.null(ro)) ro$n_value else "?"
+      paste0("power_scenario", r, "_N", n, "_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".pdf")
+    },
+    content = function(file) {
+      req(results_valid())
+      s      <- make_pdf_setup()
+      n_cols <- s$n_cols; thr <- s$thr; pal <- s$pal
+      r      <- isolate(selected_plot_row())
+      ro     <- isolate(get_row_sim(paste0("row_sim_", r)))
+      req(!is.null(ro))
+      col_r  <- pal[((r - 1) %% length(pal)) + 1]
+      n_lbl  <- paste0("N=", ro$n_value)
+      bf_vec  <- vapply(seq_len(n_cols), function(c)
+        if (length(ro$summaries) >= c) ro$summaries[[c]]$prop_above_threshold
+        else NA_real_, numeric(1))
+      pdf_open(file, width = 10, height = 6.5)
+      old_par <- par(no.readonly = TRUE)
+      on.exit({ par(old_par); dev.off() }, add = TRUE)
+      x <- seq_len(n_cols)
+      par(mar = c(5, 5.5, 4, 15), las = 0, family = "sans", cex = 1.2)
+      plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
+           xlab = "Number of predictions (k)", ylab = "Power",
+           main = "", xaxt = "n")
+      axis(1, at = x)
+      abline(h = c(0.2, 0.5, 0.8), col = "#e3e9f2", lty = 3)
+      lines(x, bf_vec, lwd = 2, col = col_r)
+      points(x, bf_vec, pch = 19, cex = 0.85, col = col_r)
+      lines(x, ro$power_values[seq_len(n_cols)], lwd = 2, lty = 2, col = col_r)
+      points(x, ro$power_values[seq_len(n_cols)], pch = 23, cex = 0.85, col = col_r, bg = "white")
+      x_leg  <- grconvertX(par("plt")[2] + 0.015, from = "nfc", to = "user")
+      y_leg  <- grconvertY(par("plt")[4],          from = "nfc", to = "user")
+      y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
+      legend(x_leg, y_leg, xpd = TRUE, bty = "n", cex = 1.0,
+             legend = n_lbl, col = col_r,
+             title = "Sample size per prediction")
+      legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
+             lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
+             legend = c("Conventional power", "Bayes factor power"),
+             col = "grey30", yjust = 0)
+    }
+  )
+
+  output$status_notice <- renderUI({ NULL })
+
+  # Debounced grid dimensions — UI only reacts 400 ms after the user stops typing.
+  n_rows_d <- debounce(reactive(input$n_rows), 400)
+  n_cols_d <- debounce(reactive(input$n_cols), 400)
+
+
+  output$card_grid_header <- renderUI({
+    req(n_rows_d(), n_cols_d())
+    use_bonferroni_val <- input$use_bonferroni
+    bf_threshold_val   <- input$bf_threshold
+    div(
+      class = "dashboard-shell",
+      div(
+        class = "dashboard-header",
+        div(class = "dashboard-title", "Power: Comparison of one group against a fixed value"),
+        div(class = "dashboard-subtitle", "Results are computed from exact binomial probabilities. For joint predictions, the probability of exceeding τ uses a numerical convolution grid (bin size configurable under Advanced). Conventional power uses the exact binomial test. Press Compute results to update."),
+        div(
+          class = "summary-strip",
+          div(class = "summary-pill",
+              div(class = "summary-pill-label", "Predictions"),
+              div(class = "summary-pill-value", n_cols_d())),
+          div(class = "summary-pill",
+              div(class = "summary-pill-label", "Scenarios"),
+              div(class = "summary-pill-value", n_rows_d())),
+          div(class = "summary-pill",
+              div(class = "summary-pill-label", HTML("BF THRESHOLD <span style='text-transform:none;'>τ</span>")),
+              div(class = "summary-pill-value", fmt(bf_threshold_val))),
+          div(class = "summary-pill",
+              div(class = "summary-pill-label", "Bonferroni"),
+              div(class = "summary-pill-value", if (isTRUE(use_bonferroni_val)) "On" else "Off"))
+        )
+      )
+    )
+  })
+
+  output$card_grid_empty_state <- renderUI({
+    if (!has_results()) {
+      div(class = "results-empty-state", style = "margin-bottom: 1rem;",
+        icon("circle-info"),
+        " Adjust the settings as needed, then click ",
+        tags$strong("Compute results"), " to generate results."
+      )
+    }
+  })
+
+  # Row-list shell: only rebuilds when number of rows changes.
+  output$card_grid <- renderUI({
+    req(n_rows_d())
+    isolate(init_column_defaults())
+
+    tagList(
+      uiOutput("card_grid_header"),
+      uiOutput("card_grid_empty_state"),
+      {
+        n_rows <- n_rows_d()
+        lapply(seq_len(n_rows), function(r)
+          div(class = "row-container",
+            uiOutput(paste0("n_side_", r)),
+            uiOutput(paste0("card_row_", r))
+          )
+        )
+      }
+    )
+  })
+
+  # Per-row renders: each rebuilds independently.
+  # The row-side (N input + total) is a separate output so it never re-renders
+  # due to hypothesis or results changes — preventing mid-edit value resets.
+  observe({
+    req(n_rows_d(), n_cols_d())
+    n_rows <- n_rows_d()
+    n_cols <- n_cols_d()
+
+    for (r in seq_len(n_rows)) {
+      local({
+        rr <- r
+
+        # Side panel: registered only once (plain env guard, not reactiveValues,
+        # so the outer observe has no reactive dep on the guard).
+        # Only re-renders when restore_n_trigger increments.
+        if (is.null(n_side_registered[[paste0("n_side_", rr)]])) {
+          n_side_registered[[paste0("n_side_", rr)]] <- TRUE
+          output[[paste0("n_side_", rr)]] <- renderUI({
+            restore_n_trigger()
+            div(
+              class = "row-side",
+              div(
+                class = "n-input",
+                numericInput(
+                  inputId = paste0("N_", rr),
+                  label   = paste("Participants per Prediction — Scenario", rr),
+                  value   = isolate(stored[[paste0("N_", rr)]]),
+                  min     = 1
+                )
+              ),
+              uiOutput(paste0("n_total_", rr)),
+              div(
+                class = "row-controls",
+                actionButton(
+                  inputId = paste0("show_plot_", rr),
+                  label   = tagList(icon("chart-line"), " Show plot"),
+                  class   = "btn btn-outline-secondary btn-sm"
+                )
+              )
+            )
+          })
+        }
+
+        output[[paste0("n_total_", rr)]] <- renderUI({
+          current_n <- stored[[paste0("N_", rr)]]
+          total <- if (!is.null(current_n) && is.finite(current_n))
+            as.numeric(current_n) * as.numeric(n_cols) else "—"
+          div(
+            class = "n-total-display",
+            div(class = "summary-pill",
+                div(class = "summary-pill-label", "Total participants"),
+                div(class = "summary-pill-value", total))
+          )
+        })
+
+        # Cards panel: re-renders on results or hypothesis changes.
+        output[[paste0("card_row_", rr)]] <- renderUI({
+          results_display_version()
+          init_column_defaults()
+
+          h1_wiggle_val      <- safe_num(isolate(input$h1_wiggle), 0.000001)
+          bf_threshold_val   <- isolate(input$bf_threshold)
+          pa_bf_type_val     <- input$pa_bf_type %||% "ha_vs_ubm"
+          results_valid_val  <- isolate(results_valid())
+          row_obj <- if (results_valid_val) get_row_sim(paste0("row_sim_", rr)) else NULL
+
+          cards <- lapply(seq_len(n_cols), function(c) {
+            sim_obj <- NULL
+            if (!is.null(row_obj) && length(row_obj$summaries) >= c) sim_obj <- row_obj$summaries[[c]]
+
+            make_card(
+              id_prefix    = paste0("cell_", rr, "_", c),
+              title        = paste("Prediction", c),
+              h1_value     = stored[[paste0("col_", c, "_h1")]],
+              h1_relation  = stored[[paste0("col_", c, "_h1_relation")]],
+              h1_boundary  = stored[[paste0("col_", c, "_h1_ref")]],
+              offset       = h1_wiggle_val,
+              power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
+              mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
+              mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
+              mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,
+              median_bf_h0  = if (!is.null(sim_obj)) sim_obj$median_bf_h0  else NA_real_,
+              median_bf_ha  = if (!is.null(sim_obj)) sim_obj$median_bf_ha  else NA_real_,
+              median_bf_ratio = if (!is.null(sim_obj)) sim_obj$median_bf_ratio else NA_real_,
+              prop_above_threshold       = if (!is.null(sim_obj)) sim_obj$prop_above_threshold       else NA_real_,
+              prop_above_threshold_ratio = if (!is.null(sim_obj)) sim_obj$prop_above_threshold_ratio else NA_real_,
+              pa_bf_type   = pa_bf_type_val,
+              n_conditions = c,
+              bf_threshold = bf_threshold_val
+            )
+          })
+
+          div(class = "scroll-row", !!!cards)
+        })
+      })
+    }
+  })
+
+  # ── Data entry tab ────────────────────────────────────────────────────────
+  output$de_inputs_ui <- renderUI({
+    n_pred   <- safe_num(input$n_cols, 3L)
+    n_global <- isolate(input$de_n_global) %||% 20
+    tagList(
+      # ── Global defaults box ──────────────────────────────
+      div(class = "de-global-box",
+        div(class = "de-global-fields",
+          div(class = "de-global-block",
+            numericInput("de_n_global", "N (per prediction)", value = n_global, min = 1, step = 1, width = "150px")
+          ),
+        ),
+        actionButton("de_apply_all", tagList(icon("copy"), " Apply to all"),
+                     class = "btn btn-outline-secondary btn-sm", style = "width:auto;")
+      ),
+      # ── Per-prediction table ──────────────────────────────
+      div(style = "margin-top:0.9rem;",
+        div(class = "de-section-label", "Per prediction"),
+        div(class = "de-pred-header",
+          tags$span(""),
+          tags$span("Successes"),
+          tags$span("N")
+        ),
+        lapply(seq_len(n_pred), function(i) {
+          cur_k <- isolate(input[[paste0("de_k_", i)]]) %||% 0
+          cur_n <- isolate(input[[paste0("de_n_", i)]]) %||% n_global
+          div(class = "de-pred-row",
+            tags$span(class = "de-pred-label", paste0("Pred. ", i)),
+            numericInput(paste0("de_k_", i), NULL, value = cur_k,
+                         min = 0, step = 1, width = "100%"),
+            numericInput(paste0("de_n_", i), NULL, value = cur_n,
+                         min = 1, step = 1, width = "100%")
+          )
+        })
+      )
+    )
+  })
+
+  # n_row_1 ↔ de_n_global
+  observeEvent(input$n_row_1, {
+    v <- input$n_row_1
+    if (!is.null(v) && !isTRUE(all.equal(v, isolate(input$de_n_global), tolerance = 1e-9)))
+      updateNumericInput(session, "de_n_global", value = v)
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$de_n_global, {
+    v <- input$de_n_global
+    if (!is.null(v) && !isTRUE(all.equal(v, isolate(input$n_row_1), tolerance = 1e-9)))
+      updateNumericInput(session, "n_row_1", value = v)
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
+  observeEvent(input$de_apply_all, {
+    n_pred <- safe_num(isolate(input$n_cols), 3L)
+    n_val  <- isolate(input$de_n_global) %||% 20
+    for (i in seq_len(n_pred))
+      updateNumericInput(session, paste0("de_n_", i), value = n_val)
+  })
+
+  output$de_results_ui <- renderUI({
+    n_pred  <- safe_num(input$n_cols, 3L)
+    wiggle  <- safe_num(input$h1_wiggle, 0.000001)
+    sort_by <- input$de_sort_by %||% "pred"
+
+    rows <- lapply(seq_len(n_pred), function(i) {
+      k      <- suppressWarnings(as.integer(input[[paste0("de_k_",      i)]] %||% NA_integer_))
+      n      <- suppressWarnings(as.integer(input[[paste0("de_n_",      i)]] %||% NA_integer_))
+      rel    <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
+      ref    <- stored[[paste0("col_", i, "_h1_ref")]] %||% 0.5
+      h0_rel <- opposite_relation(rel)
+      h1_ref <- shift_ref_by_wiggle(ref, rel, wiggle)
+      if (any(is.na(c(k, n, ref))) ||
+          !isTRUE(n >= 1) || !isTRUE(k >= 0) || !isTRUE(k <= n))
+        return(list(idx = i, bf_h0 = NA_real_, bf_ha = NA_real_, bf_ratio = NA_real_, valid = FALSE))
+      bf_h0    <- bf_one_hypothesis(k, n, ref,    h0_rel)
+      bf_ha    <- bf_one_hypothesis(k, n, h1_ref, rel)
+      bf_ratio <- if (is.finite(bf_h0) && bf_h0 > 0 && is.finite(bf_ha) && bf_ha > 0)
+                    bf_ha / bf_h0 else NA_real_
+      list(idx = i, bf_h0 = bf_h0, bf_ha = bf_ha, bf_ratio = bf_ratio, valid = TRUE)
+    })
+
+    all_valid <- all(sapply(rows, function(r) isTRUE(r$valid)))
+    joint_h0  <- if (all_valid) prod(sapply(rows, `[[`, "bf_h0"))    else NA_real_
+    joint_ha  <- if (all_valid) prod(sapply(rows, `[[`, "bf_ha"))    else NA_real_
+    joint_rat <- if (all_valid) prod(sapply(rows, `[[`, "bf_ratio")) else NA_real_
+
+    # Sort rows
+    sort_key <- switch(sort_by,
+      h0    = sapply(rows, function(r) if (is.na(r$bf_h0))    Inf else r$bf_h0),
+      ha    = sapply(rows, function(r) if (is.na(r$bf_ha))    Inf else r$bf_ha),
+      ratio = sapply(rows, function(r) if (is.na(r$bf_ratio)) Inf else r$bf_ratio),
+      seq_len(n_pred)
+    )
+    desc <- !identical(input$de_sort_dir %||% "desc", "asc")
+    ord <- if (sort_by == "pred") seq_len(n_pred) else order(sort_key, decreasing = desc)
+    rows <- rows[ord]
+
+    fmt_cell <- function(v) if (is.na(v) || !is.finite(v)) HTML("—") else fmt_html(v, digits = 4)
+
+    tags$table(
+      class = "de-bf-table",
+      tags$thead(
+        tags$tr(
+          tags$th(""), tags$th("BF(H₀ vs UBM)"), tags$th(HTML("BF(H<sub>A</sub> vs UBM)")), tags$th(HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)"))
+        ),
+        if (n_pred > 1)
+          tags$tr(class = "de-joint-row",
+            tags$td(tags$strong("Joint")),
+            tags$td(fmt_cell(joint_h0)),
+            tags$td(tags$strong(fmt_cell(joint_ha))),
+            tags$td(fmt_cell(joint_rat))
+          )
+      ),
+      tags$tbody(
+        lapply(rows, function(r) {
+          i <- r$idx
+          if (!isTRUE(r$valid))
+            tags$tr(tags$td(paste0("Pred. ", i)),
+                    tags$td("—"), tags$td("—"), tags$td("—"))
+          else
+            tags$tr(tags$td(paste0("Pred. ", i)),
+                    tags$td(fmt_cell(r$bf_h0)),
+                    tags$td(fmt_cell(r$bf_ha)),
+                    tags$td(fmt_cell(r$bf_ratio)))
+        })
+      )
+    )
+  })
+
+  # ---- Save / Restore session ------------------------------------------------
+  # Write a snapshot to a temp file on every state change. downloadHandler
+  # just copies that file — avoids the reactive-context issues of reading
+  # reactiveValues inside the content function.
+  shinyjs::disable("save_session")
+  session_dirty    <- reactiveVal(FALSE)
+  snapshot_inited  <- reactiveVal(FALSE)
+
+  snapshot_path <- tempfile(fileext = ".rds")
+  observe({
+    n_c <- safe_num(input$n_cols, 1L)
+    n_r <- safe_num(input$n_rows, 1L)
+    req(is.finite(n_c) && n_c >= 1, is.finite(n_r) && n_r >= 1)
+    snap <- list()
+    for (c in seq_len(n_c)) {
+      for (sfx in c("_h1", "_h1_ref", "_h1_relation")) {
+        k <- paste0("col_", c, sfx)
+        v <- stored[[k]]
+        if (!is.null(v)) snap[[k]] <- v
+      }
+    }
+    for (r in seq_len(n_r)) {
+      k <- paste0("N_", r)
+      v <- stored[[k]]
+      if (!is.null(v)) snap[[k]] <- v
+    }
+    state <- list(
+      app_id  = "one_binom",
+      version = "1",
+      inputs  = list(
+        n_rows              = input$n_rows,
+        n_cols              = input$n_cols,
+        alpha               = input$alpha,
+        bf_threshold        = input$bf_threshold,
+        h1_wiggle           = input$h1_wiggle,
+        use_bonferroni      = input$use_bonferroni,
+        use_parallel        = input$use_parallel,
+        pa_bf_type          = input$pa_bf_type,
+        nf_bf_type          = input$nf_bf_type,
+        conv_h              = input$conv_h,
+        de_sort_by          = input$de_sort_by,
+        de_sort_dir         = input$de_sort_dir,
+        set_all_h1_value    = input$set_all_h1_value,
+        set_all_h1_ref      = input$set_all_h1_ref,
+        set_all_h1_relation = input$set_all_h1_relation
+      ),
+      stored = snap
+    )
+    tryCatch(saveRDS(state, snapshot_path), error = function(e) NULL)
+    if (!isolate(snapshot_inited())) {
+      snapshot_inited(TRUE)          # first run = initial snapshot, don't enable yet
+    } else if (!isolate(session_dirty())) {
+      session_dirty(TRUE)
+      shinyjs::enable("save_session")
+    }
+  })
+
+  output$save_session <- downloadHandler(
+    filename = function() {
+      paste0("bf_power_one_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".rds")
+    },
+    content = function(file) {
+      if (file.exists(snapshot_path)) file.copy(snapshot_path, file)
+    }
+  )
+
+  observeEvent(input$restore_session, {
+    req(input$restore_session)
+    state <- tryCatch(readRDS(input$restore_session$datapath), error = function(e) NULL)
+    if (is.null(state) || !identical(state$app_id, "one_binom")) return()
+    inp <- state$inputs
+
+    # 1. Write stored values under sync_lock so cell sync observers don't fire
+    #    and overwrite the restored values with stale UI defaults.
+    sync_lock(TRUE)
+    for (key in names(state$stored)) stored[[key]] <- state$stored[[key]]
+    sync_lock(FALSE)
+
+    # 2. Update grid dimensions — triggers init_column_defaults which only fills NULLs
+    if (!is.null(inp$n_cols)) updateNumericInput(session, "n_cols", value = inp$n_cols)
+    if (!is.null(inp$n_rows)) updateNumericInput(session, "n_rows", value = inp$n_rows)
+
+    # 3. Push restored stored values to cell inputs
+    sync_lock(TRUE)
+    sync_all_columns()
+    sync_lock(FALSE)
+
+    # 4. Sync all sidebar inputs (including set_all_h1_value so sidebar θ field matches)
+    if (!is.null(inp$alpha))               updateNumericInput(session,  "alpha",               value    = inp$alpha)
+    if (!is.null(inp$bf_threshold))        updateNumericInput(session,  "bf_threshold",        value    = inp$bf_threshold)
+    if (!is.null(inp$h1_wiggle))           updateNumericInput(session,  "h1_wiggle",           value    = inp$h1_wiggle)
+    if (!is.null(inp$use_bonferroni))      updateCheckboxInput(session, "use_bonferroni",      value    = inp$use_bonferroni)
+    if (!is.null(inp$use_parallel))        updateCheckboxInput(session, "use_parallel",        value    = inp$use_parallel)
+    if (!is.null(inp$pa_bf_type))          { pa_bf_type_rv(inp$pa_bf_type); updateRadioButtons(session, "pa_bf_type", selected = inp$pa_bf_type) }
+    if (!is.null(inp$nf_bf_type))          { nf_bf_type_rv(inp$nf_bf_type); updateRadioButtons(session, "nf_bf_type", selected = inp$nf_bf_type) }
+    if (!is.null(inp$conv_h))              updateSelectInput(session,   "conv_h",              selected = inp$conv_h)
+    if (!is.null(inp$de_sort_by))          updateRadioButtons(session,  "de_sort_by",          selected = inp$de_sort_by)
+    if (!is.null(inp$de_sort_dir))         updateRadioButtons(session,  "de_sort_dir",         selected = inp$de_sort_dir)
+    if (!is.null(inp$set_all_h1_value))    updateNumericInput(session,  "set_all_h1_value",    value    = inp$set_all_h1_value)
+    if (!is.null(inp$set_all_h1_ref))      updateNumericInput(session,  "set_all_h1_ref",      value    = inp$set_all_h1_ref)
+    if (!is.null(inp$set_all_h1_relation)) updateSelectInput(session,   "set_all_h1_relation", selected = inp$set_all_h1_relation)
+
+    # 5. Re-render N inputs with restored values
+    restore_n_trigger(isolate(restore_n_trigger()) + 1L)
+
+    # 6. Force full redraw
+    invalidate_results()
+    results_display_version(isolate(results_display_version()) + 1L)
+
+  })
+}
+
+shinyApp(ui, server)
