@@ -1110,6 +1110,8 @@ body {
   border: 1px solid var(--line);
   background: #fff;
   min-height: 80px;
+  display: flex;
+  flex-direction: column;
 }
 
 .metric-blue {
@@ -3656,7 +3658,14 @@ server <- function(input, output, session) {
                       "    $(row).attr('title', 'Probability-weighted median BF across all outcomes');",
                       "  }",
                       "}"
-                    )
+                    ),
+                    drawCallback = DT::JS(paste0(
+                      "function() {",
+                      "  var info = this.api().page.info();",
+                      "  var el = document.getElementById('note_", dt_id, "');",
+                      "  if (el) el.style.display = (info.page === info.pages - 1) ? 'block' : 'none';",
+                      "}"
+                    ))
                   ),
                   class = "compact stripe hover",
                   selection = "none"
@@ -3688,7 +3697,8 @@ server <- function(input, output, session) {
                   ),
                   DT::DTOutput(dt_id),
                   tags$div(
-                    style = "margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#4b5563;",
+                    id = paste0("note_", dt_id),
+                    style = "display:none; margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#4b5563;",
                     HTML("<strong>Weighted median</strong>: the median Bayes factor you would expect to observe if the true parameter is θ<sub>A</sub>. Each possible outcome (count) occurs with probability P(outcome) under θ<sub>A</sub>; the weighted median is the BF at which the cumulative probability first reaches 50%. In other words, there is a 50% chance of observing a BF <em>below</em> this value and a 50% chance of observing a BF <em>above</em> it.")
                   ),
                   footer = modalButton("Close"),
