@@ -1,27 +1,33 @@
-# Bayes Factor Power Analysis for Binomial Predictions
+# You May Not Be So Powerless After All — Shiny Apps
 
-Shiny apps accompanying the manuscript:
+Companion Shiny apps for:
 
 > Jekel, M., Regenwetter, M., & Chen, M. (manuscript in preparation). *You may not be so powerless after all.*
 
-Two variants are provided:
+## Background
 
-- **`app_one_binom.r`** — single proportion per prediction (one group, θ_A vs. H₀)
-- **`app_two_binom.r`** — two proportions per prediction (treatment vs. control, θ_t and θ_c)
+Conventional wisdom holds that testing many predictions simultaneously either destroys statistical power or requires impossibly large samples. This paper turns that on its head: when a theory's predictions are cast as a logical conjunction — a single, highly parsimonious *joint* prediction — power *increases* rapidly with the number of orthogonal component hypotheses. In Bayesian order-constrained inference, the strength of evidence likewise accumulates dramatically, even for remarkably small sample sizes.
 
-## What the apps do
+The apps operationalize this framework for one-sided hypotheses about binomial proportions, covering both frequentist and Bayesian (Bayes factor) power analysis for joint order-constrained models.
 
-The apps compute prospective power and Bayes factor power for joint order-constrained hypotheses about binomial proportions. Key features:
+## Apps
+
+Two variants are provided depending on study design:
+
+- **`app_one_binom.r`** — single proportion per prediction (one group: θ_A vs. H₀, e.g., "behavior occurs more often than chance")
+- **`app_two_binom.r`** — two proportions per prediction (treatment vs. control: θ_t and θ_c, e.g., "treatment group shows higher rate than control")
+
+## Features
 
 - Bayes factor power curves and heatmaps across sample sizes and numbers of predictions
-- Joint BF power for the conjunction of multiple predictions (jH_A vs. UBM, jH_0 vs. UBM, jH_A vs. jH_0)
+- Joint BF power for conjunctions of multiple predictions (jH_A vs. UBM, jH_0 vs. UBM, jH_A vs. jH_0)
 - Conventional (frequentist) power for comparison
-- Weighted median BF
+- Weighted median Bayes factor
 - Sample size calculator (given target power)
-- Data analysis tool for entering observed counts and computing component and joint BFs
-- APA 7-style PDF + LaTeX table export
+- Data analysis tool: enter observed counts and compute component and joint Bayes factors
+- APA 7-style PDF and LaTeX table export
 - CSV export of all results
-- Session save/restore
+- Session save and restore
 
 A live version is available at https://modeling-for-everyone.space/posts/bf_power/
 
