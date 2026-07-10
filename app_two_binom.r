@@ -1224,7 +1224,7 @@ input[type=number] {
   min-width: 0;
   padding-left: 0;
   padding-bottom: 12px;
-  align-items: start !important;
+  align-items: stretch !important;
   scroll-behavior: auto !important;
 }
 
