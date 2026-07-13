@@ -2,7 +2,7 @@
 
 Companion Shiny apps for:
 
-> Jekel, M., Regenwetter, M., & Chen, M. (manuscript in preparation). *You may not be so powerless after all.*
+> Jekel, M., Regenwetter, M., & Chen, M. (in preparation). *You may not be so powerless after all.*
 
 ## Background
 
