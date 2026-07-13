@@ -11,7 +11,7 @@ library(ggtext)
 library(officer)
 library(flextable)
 
-paper_N <- c(20, 50, 100)
+paper_N <- c(20, 50, 100) 
 
 # Cross-platform parallel map. Uses fork-based mclapply on Unix/macOS and a
 # PSOCK socket cluster on Windows. Returns a list of results (NULL on error).
