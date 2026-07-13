@@ -1,4 +1,4 @@
-# You May Not Be So Powerless After All — Shiny Apps
+# You May Not Be So Powerless After All — Shiny Apps 
 
 Companion Shiny apps for:
 
@@ -59,4 +59,4 @@ shiny::runApp("app_two_binom.r")
 
 ## License
 
-MIT © Marc Jekel, Michel Regenwetter, Meichai Chen
+MIT © Marc Jekel, Michel Regenwetter, Meichai Chen 
