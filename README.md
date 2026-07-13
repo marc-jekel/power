@@ -22,7 +22,7 @@ Two variants are provided depending on study design:
 - Bayes factor power curves and heatmaps across sample sizes and numbers of predictions
 - Joint BF power for conjunctions of multiple predictions (jH_A vs. UBM, jH_0 vs. UBM, jH_A vs. jH_0)
 - Conventional (frequentist) power for comparison
-- Weighted median Bayes factor
+- Median Bayes factor
 - Sample size calculator (given target power)
 - Data analysis tool: enter observed counts and compute component and joint Bayes factors
 - APA 7-style PDF and LaTeX table export
