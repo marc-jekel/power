@@ -3662,7 +3662,7 @@ server <- function(input, output, session) {
                 v[ord][which(cumsum(w[ord]) / sum(w) >= 0.5)[1]]
               }
               summary_row <- data.frame(
-                `Count`         = "Weighted median",
+                `Count`         = "Median BF",
                 `P(outcome)`    = NA_real_,
                 `BF(H₀ vs UBM)` = wt_med(raw$BF_H0,          raw$Probability),
                 `BF(H<sub>A</sub> vs UBM)` = wt_med(raw$BF_HA,          raw$Probability),
@@ -3687,7 +3687,7 @@ server <- function(input, output, session) {
                     rowCallback = DT::JS(
                       "function(row, data, index) {",
                       "  if (index === this.api().data().length - 1) {",
-                      "    $(row).attr('title', 'Probability-weighted median BF across all outcomes');",
+                      "    $(row).attr('title', 'Median BF across all outcomes, weighted by outcome probability under θ_A');",
                       "  }",
                       "}"
                     ),
@@ -3710,7 +3710,7 @@ server <- function(input, output, session) {
                   DT::formatStyle(
                     "Count",
                     target = "row",
-                    fontWeight = DT::styleEqual("Weighted median", "bold")
+                    fontWeight = DT::styleEqual("Median BF", "bold")
                   )
               })
 
@@ -3731,7 +3731,7 @@ server <- function(input, output, session) {
                   tags$div(
                     id = paste0("note_", dt_id),
                     style = "display:none; margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#4b5563;",
-                    HTML("<strong>Weighted median</strong>: the median Bayes factor you would expect to observe if the true parameter is θ<sub>A</sub>. Each possible outcome (count) occurs with probability P(outcome) under θ<sub>A</sub>; the weighted median is the BF at which the cumulative probability first reaches 50%. In other words, there is a 50% chance of observing a BF <em>below</em> this value and a 50% chance of observing a BF <em>above</em> it.")
+                    HTML("<strong>Median BF</strong>: the median Bayes factor you would expect to observe if the true parameter is θ<sub>A</sub>. Each possible outcome (count) occurs with probability P(outcome) under θ<sub>A</sub>; the median BF is the BF at which the cumulative probability first reaches 50%. In other words, there is a 50% chance of observing a BF <em>below</em> this value and a 50% chance of observing a BF <em>above</em> it.")
                   ),
                   footer = modalButton("Close"),
                   size = "xl",
@@ -4575,7 +4575,7 @@ server <- function(input, output, session) {
         "Columns show results at 1, approximately half, and all predictions (joint). ",
         "Bayes factor power = proportion of outcomes with $\\mathrm{BF}(H_A~\\mathrm{vs~UBM}) >", thr, "$. ",
         "Conventional power = probability all predictions simultaneously significant (exact binomial test). ",
-        "Median BF = weighted median $\\mathrm{BF}(H_A~\\mathrm{vs~UBM})$. ",
+        "Median BF = median $\\mathrm{BF}(H_A~\\mathrm{vs~UBM})$ weighted by outcome probability. ",
         "$\\alpha = ", alpha, "$."
       )
 
