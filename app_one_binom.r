@@ -4294,16 +4294,48 @@ server <- function(input, output, session) {
       if (bf_type == "ha_vs_h0") s$prop_above_threshold_ratio else s$prop_above_threshold
     }
 
+    # Stability check: binomial power can oscillate (zig-zag) with n due to discreteness.
+    # After finding a candidate n, verify power stays >= target for 10 consecutive additional
+    # observations. If it dips, advance past the dip and recheck (Kelter & Pawel, 2025).
+    # Returns list(n = <final n>, adjusted = <TRUE if candidate was bumped up>).
+    nf_stabilize <- function(n_candidate, eval_fn, max_n, label = "") {
+      if (is.na(n_candidate)) return(list(n = NA_integer_, adjusted = FALSE))
+      n <- n_candidate
+      adjusted <- FALSE
+      repeat {
+        check_ns <- seq(n + 1L, min(n + 10L, max_n))
+        dip <- which(vapply(check_ns, function(nc) {
+          v <- eval_fn(nc); is.na(v) || v < target
+        }, logical(1)))
+        if (length(dip) == 0L) break
+        adjusted <- TRUE
+        n <- check_ns[dip[1L]]
+        if (n >= max_n) { n <- NA_integer_; break }
+        while (n <= max_n) {
+          v <- eval_fn(n)
+          if (!is.na(v) && v >= target) break
+          n <- n + 1L
+        }
+        if (n > max_n) { n <- NA_integer_; break }
+      }
+      if (adjusted) message("[oscillation check] ", label, ": bumped N from ", n_candidate, " to ", n)
+      list(n = n, adjusted = adjusted)
+    }
+
     # Frequentist search first — near-instant (pure pbinom, no BF computation).
-    n_freq <- nf_search(eval_freq_only, max_n, 1L)
+    freq_res      <- nf_stabilize(nf_search(eval_freq_only, max_n, 1L), eval_freq_only, max_n, "conventional power")
+    n_freq        <- freq_res$n
+    freq_adjusted <- freq_res$adjusted
 
     # BF search: use n_freq as the upper bound when possible.
     # BF power almost always reaches the target at a smaller N than statistical power
     # (the whole point of the paper), so searching [1, n_freq] instead of [1, max_n]
     # makes each eval_bf_full call cheaper (O(N²) outcome pairs) and needs fewer rounds.
     bf_eval <- function(n) bf_prop(eval_bf_full(n))
-    bf_upper <- if (!is.na(n_freq) && isTRUE(bf_eval(n_freq) >= target)) n_freq else max_n
-    n_bayes <- nf_search(bf_eval, bf_upper, nf_cores)
+    bf_upper       <- if (!is.na(n_freq) && isTRUE(bf_eval(n_freq) >= target)) n_freq else max_n
+    bayes_res      <- nf_stabilize(nf_search(bf_eval, bf_upper, nf_cores), bf_eval, bf_upper, "BF power")
+    n_bayes        <- bayes_res$n
+    bayes_adjusted <- bayes_res$adjusted
 
     pred_label <- if (pred_idx == 1) "single prediction"
                   else paste0("joint across predictions 1–", pred_idx)
@@ -4420,6 +4452,19 @@ server <- function(input, output, session) {
               " — conventional power analysis requires fewer participants here.")
         }
       ),
+      if (bayes_adjusted || freq_adjusted)
+        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+            HTML(paste0(
+              "&#9432; ",
+              if (bayes_adjusted && freq_adjusted)
+                "The reported N was adjusted for oscillation (BF power &amp; conventional power)"
+              else if (bayes_adjusted)
+                "The reported BF power N was adjusted for oscillation"
+              else
+                "The reported conventional power N was adjusted for oscillation",
+              ": in discrete binomial models, power can zig-zag as a function of N, so the first N that meets the target may be followed by a dip below it. ",
+              "The reported N is the smallest value for which power stays at or above the target for 10 consecutive additional observations."
+            ))),
       if (!is.na(n_bayes))
         div(style = "margin-top:18px; padding-top:10px; border-top:2px solid #e5e7eb;",
           div(style = "margin-bottom:6px; font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:0.06em; text-transform:uppercase;",
