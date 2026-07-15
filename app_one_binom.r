@@ -4484,8 +4484,8 @@ server <- function(input, output, session) {
                 "The reported BF power N was adjusted for oscillation"
               else
                 "The reported conventional power N was adjusted for oscillation",
-              ": in discrete binomial models, power can zig-zag as a function of N, so the first N that meets the target may be followed by a dip below it. ",
-              "The reported N is the smallest value for which power stays at or above the target for 10 consecutive additional observations."
+              ": in discrete binomial models, power can zig-zag as N increases, so the first N that meets the target may be followed by a drop, even with larger N. ",
+              "The app computes the smallest N for which power stays at or above the target at N+1, N+2, ..., N+10."
             ))),
       if (!is.na(n_bayes))
         div(style = "margin-top:18px; padding-top:10px; border-top:2px solid #e5e7eb;",
