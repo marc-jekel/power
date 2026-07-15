@@ -4257,7 +4257,11 @@ server <- function(input, output, session) {
     # by a factor of ~n_cores per round → converges in log_{n_cores}(max_n) parallel
     # rounds instead of log_2(max_n) sequential steps. With n_cores=1 falls back to
     # plain binary search.
-    nf_search <- function(eval_fn, max_n, n_cores) {
+    # par_map: optional function(pts) -> list of scalar values (same shape as mclapply output).
+    # When provided, used instead of mclapply in the parallel branch so Windows socket
+    # workers can be used (closures can't be exported to socket workers; par_map bundles
+    # pure compute_row_from_params calls instead).
+    nf_search <- function(eval_fn, max_n, n_cores, par_map = NULL) {
       top <- eval_fn(max_n)
       if (is.na(top) || top < target) return(NA_integer_)
       lo <- 1L; hi <- as.integer(max_n)
@@ -4272,8 +4276,9 @@ server <- function(input, output, session) {
           val <- eval_fn(pts[1L])
           if (!is.na(val) && val >= target) hi <- pts[1L] else lo <- pts[1L]
         } else {
-          vals <- if (.Platform$OS.type == "windows") lapply(as.list(pts), eval_fn) else parallel::mclapply(as.list(pts), eval_fn, mc.cores = length(pts))
-          vals <- vapply(vals, function(v)
+          raw  <- if (!is.null(par_map)) par_map(pts) else
+                  parallel::mclapply(as.list(pts), eval_fn, mc.cores = length(pts))
+          vals <- vapply(raw, function(v)
             if (is.null(v) || is.na(v)) NA_real_ else as.numeric(v), numeric(1))
           above <- which(!is.na(vals) & vals >= target)
           if (length(above) == 0L) {
@@ -4332,8 +4337,25 @@ server <- function(input, output, session) {
     # (the whole point of the paper), so searching [1, n_freq] instead of [1, max_n]
     # makes each eval_bf_full call cheaper (O(N²) outcome pairs) and needs fewer rounds.
     bf_eval <- function(n) bf_prop(eval_bf_full(n))
+
+    # Cross-platform parallel map for bisection: packs each candidate N into a plain
+    # param list and dispatches via par_lapply (which uses a socket cluster on Windows).
+    # Avoids passing a closure to socket workers, which cannot inherit the reactive env.
+    conv_h_nf  <- as.numeric(isolate(input$conv_h) %||% 0.01)
+    bf_par_map <- function(pts) {
+      items <- lapply(pts, function(n)
+        list(r = 1, n_value = n, n_cols = pred_idx, log_thr = log_thr,
+             n_draw = 0L, conv_h = conv_h_nf, cols = bf_cols))
+      res_list <- par_lapply(items, compute_row_from_params, length(pts), .worker_fns)
+      lapply(res_list, function(r) {
+        if (is.null(r)) return(NA_real_)
+        s <- r$summaries[[pred_idx]]
+        if (bf_type == "ha_vs_h0") s$prop_above_threshold_ratio else s$prop_above_threshold
+      })
+    }
+
     bf_upper       <- if (!is.na(n_freq) && isTRUE(bf_eval(n_freq) >= target)) n_freq else max_n
-    bayes_res      <- nf_stabilize(nf_search(bf_eval, bf_upper, nf_cores), bf_eval, bf_upper, "BF power")
+    bayes_res      <- nf_stabilize(nf_search(bf_eval, bf_upper, nf_cores, bf_par_map), bf_eval, bf_upper, "BF power")
     n_bayes        <- bayes_res$n
     bayes_adjusted <- bayes_res$adjusted
 
