@@ -14,14 +14,24 @@ paper_N <- 20
 
 # Cross-platform parallel map. Uses fork-based mclapply on Unix/macOS and a
 # PSOCK socket cluster on Windows. Returns a list of results (NULL on error).
-par_lapply <- function(items, fn, n_cores, fns_to_export) {
+# cl: an optional pre-built Windows cluster (see make_win_cluster below). When
+# supplied, it is reused as-is instead of being created/destroyed on every call —
+# important for callers that invoke par_lapply repeatedly in a loop (e.g. the
+# sample-size bisection search), where per-call cluster spin-up/teardown would
+# otherwise dominate the runtime.
+par_lapply <- function(items, fn, n_cores, fns_to_export, cl = NULL) {
   if (.Platform$OS.type == "windows") {
-    cl <- parallel::makeCluster(n_cores)
-    on.exit(parallel::stopCluster(cl), add = TRUE)
-    parallel::clusterExport(cl, varlist = fns_to_export, envir = parent.env(environment()))
-    parallel::clusterEvalQ(cl, {
-      library(shiny)
-    })
+    owns_cl <- is.null(cl)
+    if (owns_cl) {
+      # parent.frame() here is the *caller* of par_lapply (e.g. bf_par_map),
+      # dynamically. All fns_to_export now live at the top level (see
+      # compute_row_from_params below), so a plain .GlobalEnv lookup would
+      # also work — parent.frame() is kept because inherits=TRUE lookup
+      # from any caller frame within server() still reaches them fine, and
+      # it's robust if a future worker fn is ever defined more locally.
+      cl <- make_win_cluster(n_cores, fns_to_export, envir = parent.frame())
+      on.exit(parallel::stopCluster(cl), add = TRUE)
+    }
     tryCatch(
       parallel::parLapply(cl, items, fn),
       error = function(e) lapply(items, function(p) tryCatch(fn(p), error = function(e2) NULL))
@@ -32,6 +42,23 @@ par_lapply <- function(items, fn, n_cores, fns_to_export) {
       error = function(e) lapply(items, function(p) tryCatch(fn(p), error = function(e2) NULL))
     )
   }
+}
+
+# Builds a PSOCK cluster with the given functions exported and ready to use.
+# Callers that invoke par_lapply repeatedly (e.g. inside a search loop) should
+# build one cluster with this and pass it via par_lapply(..., cl = cl), then
+# stopCluster() it once when done, rather than letting par_lapply create a
+# fresh cluster on every call.
+# envir defaults to the *caller's* frame (parent.frame()); see the note above
+# par_lapply for why this is safe even though the exported functions are now
+# all top-level.
+make_win_cluster <- function(n_cores, fns_to_export, envir = parent.frame()) {
+  cl <- parallel::makeCluster(n_cores)
+  parallel::clusterExport(cl, varlist = fns_to_export, envir = envir)
+  parallel::clusterEvalQ(cl, {
+    library(shiny)
+  })
+  cl
 }
 
 fmt <- function(x, digits = 5,
@@ -2474,6 +2501,114 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   p
 }
 
+# Pure computation — no reactive state, safe to run in a parallel worker.
+# Defined at top level (not inside server()) so that forking (mclapply, on
+# Unix/macOS) doesn't need to duplicate the entire live server() environment
+# (reactive values, the Shiny session's open websocket, etc.) into every
+# worker process, and so Windows' clusterExport can find it via a plain
+# global-environment lookup.
+compute_row_from_params <- function(p) {
+  n_cols  <- p$n_cols
+  n_value <- p$n_value
+  log_thr <- p$log_thr
+  n_draw  <- p$n_draw
+
+  # 1) Exact per-prediction atom distributions over all binomial outcomes.
+  atoms <- lapply(seq_len(n_cols), function(c) {
+    col <- p$cols[[c]]
+    single_pred_bf_atoms(
+      n = n_value,
+      p_true      = col$p_true,
+      h0_ref      = col$h0_ref,
+      h0_relation = col$h0_relation,
+      h1_ref      = col$h1_ref,
+      h1_relation = col$h1_relation
+    )
+  })
+
+  valid_atoms <- function(value, w) {
+    ok <- is.finite(value)
+    list(value = value[ok], w = w[ok])
+  }
+  h0_v <- lapply(atoms, function(a) valid_atoms(a$log_h0,    a$w))
+  ha_v <- lapply(atoms, function(a) valid_atoms(a$log_ha,    a$w))
+  rt_v <- lapply(atoms, function(a) valid_atoms(a$log_ratio, a$w))
+
+  # 2) Cumulative (joint) distributions via convolution across predictions.
+  conv_h  <- as.numeric(p$conv_h)
+  dist_h0 <- bf_conv_cumulative(lapply(h0_v, `[[`, "value"), lapply(h0_v, `[[`, "w"), h = conv_h)
+  dist_ha <- bf_conv_cumulative(lapply(ha_v, `[[`, "value"), lapply(ha_v, `[[`, "w"), h = conv_h)
+  dist_rt <- bf_conv_cumulative(lapply(rt_v, `[[`, "value"), lapply(rt_v, `[[`, "w"), h = conv_h)
+
+  # 3) Exact means = running product of per-prediction conditional means.
+  mean_h0_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_h0,    a$w), numeric(1)))
+  mean_ha_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ha,    a$w), numeric(1)))
+  mean_rt_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ratio, a$w), numeric(1)))
+
+  # 4) Display draws (natural log) from the exact cumulative distributions.
+  log_bf_h0_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+  log_bf_ha_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+  log_bf_ratio_cum <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
+  if (n_draw > 0) {
+    for (c in seq_len(n_cols)) {
+      sh0 <- conv_sample(dist_h0[[c]], n_draw)
+      sha <- conv_sample(dist_ha[[c]], n_draw)
+      srt <- conv_sample(dist_rt[[c]], n_draw)
+      if (length(sh0) == n_draw) log_bf_h0_cum[, c]    <- sh0
+      if (length(sha) == n_draw) log_bf_ha_cum[, c]    <- sha
+      if (length(srt) == n_draw) log_bf_ratio_cum[, c] <- srt
+    }
+  }
+
+  # 5) Frequentist power per prediction (cumulative across predictions).
+  power_values <- vapply(seq_len(n_cols), function(c_end) {
+    prod(vapply(seq_len(c_end), function(c) {
+      col <- p$cols[[c]]
+      alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
+      exact_binom_power(
+        n = n_value,
+        p_true = col$p_true,
+        p0 = col$h0_ref,
+        alpha = col$alpha_eff,
+        alternative = alternative_val
+      )
+    }, numeric(1)))
+  }, numeric(1))
+
+  summaries <- lapply(seq_len(n_cols), function(c) {
+    a <- atoms[[c]]
+    list(
+      table = data.frame(
+        Count        = a$k,
+        Probability  = a$w,
+        BF_H0        = a$bf_h0,
+        BF_HA        = a$bf_ha,
+        BF_HA_over_H0 = a$bf_ratio
+      ),
+      mean_bf_h0            = mean_h0_cum[c],
+      mean_bf_ha            = mean_ha_cum[c],
+      mean_bf_ratio         = mean_rt_cum[c],
+      median_bf_h0          = exp(conv_weighted_median(dist_h0[[c]])),
+      median_bf_ha          = exp(conv_weighted_median(dist_ha[[c]])),
+      median_bf_ratio       = exp(conv_weighted_median(dist_rt[[c]])),
+      median_log10_h0       = conv_weighted_median(dist_h0[[c]]) / log(10),
+      median_log10_ha       = conv_weighted_median(dist_ha[[c]]) / log(10),
+      median_log10_ratio    = conv_weighted_median(dist_rt[[c]]) / log(10),
+      prop_above_threshold       = conv_prop_above(dist_ha[[c]], log_thr),
+      prop_above_threshold_ratio = conv_prop_above(dist_rt[[c]], log_thr)
+    )
+  })
+
+  list(
+    log_bf_h0_cum    = log_bf_h0_cum,
+    log_bf_ha_cum    = log_bf_ha_cum,
+    log_bf_ratio_cum = log_bf_ratio_cum,
+    power_values     = power_values,
+    n_value          = n_value,
+    summaries        = summaries
+  )
+}
+
 # Functions that must be exported to PSOCK workers on Windows.
 .worker_fns <- c(
   "compute_row_from_params", "single_pred_bf_atoms", "bf_conv_cumulative",
@@ -2517,7 +2652,9 @@ server <- function(input, output, session) {
 
   # ── Hypotheses tab: per-prediction table ────────────────────────────────
   output$hypotheses_tab_ui <- renderUI({
-    n_pred  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_pred  <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
     wiggle  <- safe_num(input$h1_wiggle, 0.000001)
     init_column_defaults()
 
@@ -2638,8 +2775,9 @@ server <- function(input, output, session) {
 
   hyp_obs_created <- reactiveValues()
   observe({
-    req(input$n_cols)
-    n_pred <- max(1L, as.integer(input$n_cols))
+    req(n_cols_d())
+    if (isolate(render_blocked())) return()
+    n_pred <- max(1L, as.integer(n_cols_d()))
     for (i in seq_len(n_pred)) {
       local({
         ii <- i
@@ -2678,7 +2816,9 @@ server <- function(input, output, session) {
   observeEvent(input$nf_bf_type, { nf_bf_type_rv(input$nf_bf_type) }, ignoreInit = FALSE)
 
   output$nf_criterion_ui <- renderUI({
-    n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_cols  <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
     joint   <- n_cols > 1
     lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ" else "BF(H<sub>A</sub> vs UBM) > τ"
     lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ" else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
@@ -2696,7 +2836,9 @@ server <- function(input, output, session) {
   observeEvent(input$pa_bf_type, { pa_bf_type_rv(input$pa_bf_type) }, ignoreInit = FALSE)
 
   output$pa_criterion_ui <- renderUI({
-    n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_cols  <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
     joint   <- n_cols > 1
     lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ" else "BF(H<sub>A</sub> vs UBM) > τ"
     lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ" else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
@@ -2711,7 +2853,9 @@ server <- function(input, output, session) {
   })
 
   output$all_warnings_ui <- renderUI({
-    n_pred     <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_pred     <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
     wiggle     <- safe_num(input$h1_wiggle, 0.000001)
     thr        <- input$bf_threshold %||% 10
     active_tab <- input$main_tabs %||% "hypotheses"
@@ -2827,7 +2971,9 @@ server <- function(input, output, session) {
   })
 
   output$nf_ha_vol_ui <- renderUI({
-    n_pred <- max(1L, safe_num(as.integer(input$n_cols), 1L))
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_pred <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
     wiggle <- safe_num(input$h1_wiggle, 0.000001)
     thr    <- input$bf_threshold %||% 10
 
@@ -3066,109 +3212,6 @@ server <- function(input, output, session) {
     )
   }
 
-  # Pure computation — no reactive state, safe to run in a parallel worker.
-  compute_row_from_params <- function(p) {
-    n_cols  <- p$n_cols
-    n_value <- p$n_value
-    log_thr <- p$log_thr
-    n_draw  <- p$n_draw
-
-    # 1) Exact per-prediction atom distributions over all binomial outcomes.
-    atoms <- lapply(seq_len(n_cols), function(c) {
-      col <- p$cols[[c]]
-      single_pred_bf_atoms(
-        n = n_value,
-        p_true      = col$p_true,
-        h0_ref      = col$h0_ref,
-        h0_relation = col$h0_relation,
-        h1_ref      = col$h1_ref,
-        h1_relation = col$h1_relation
-      )
-    })
-
-    valid_atoms <- function(value, w) {
-      ok <- is.finite(value)
-      list(value = value[ok], w = w[ok])
-    }
-    h0_v <- lapply(atoms, function(a) valid_atoms(a$log_h0,    a$w))
-    ha_v <- lapply(atoms, function(a) valid_atoms(a$log_ha,    a$w))
-    rt_v <- lapply(atoms, function(a) valid_atoms(a$log_ratio, a$w))
-
-    # 2) Cumulative (joint) distributions via convolution across predictions.
-    conv_h  <- as.numeric(p$conv_h)
-    dist_h0 <- bf_conv_cumulative(lapply(h0_v, `[[`, "value"), lapply(h0_v, `[[`, "w"), h = conv_h)
-    dist_ha <- bf_conv_cumulative(lapply(ha_v, `[[`, "value"), lapply(ha_v, `[[`, "w"), h = conv_h)
-    dist_rt <- bf_conv_cumulative(lapply(rt_v, `[[`, "value"), lapply(rt_v, `[[`, "w"), h = conv_h)
-
-    # 3) Exact means = running product of per-prediction conditional means.
-    mean_h0_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_h0,    a$w), numeric(1)))
-    mean_ha_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ha,    a$w), numeric(1)))
-    mean_rt_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ratio, a$w), numeric(1)))
-
-    # 4) Display draws (natural log) from the exact cumulative distributions.
-    log_bf_h0_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
-    log_bf_ha_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
-    log_bf_ratio_cum <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
-    if (n_draw > 0) {
-      for (c in seq_len(n_cols)) {
-        sh0 <- conv_sample(dist_h0[[c]], n_draw)
-        sha <- conv_sample(dist_ha[[c]], n_draw)
-        srt <- conv_sample(dist_rt[[c]], n_draw)
-        if (length(sh0) == n_draw) log_bf_h0_cum[, c]    <- sh0
-        if (length(sha) == n_draw) log_bf_ha_cum[, c]    <- sha
-        if (length(srt) == n_draw) log_bf_ratio_cum[, c] <- srt
-      }
-    }
-
-    # 5) Frequentist power per prediction (cumulative across predictions).
-    power_values <- vapply(seq_len(n_cols), function(c_end) {
-      prod(vapply(seq_len(c_end), function(c) {
-        col <- p$cols[[c]]
-        alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
-        exact_binom_power(
-          n = n_value,
-          p_true = col$p_true,
-          p0 = col$h0_ref,
-          alpha = col$alpha_eff,
-          alternative = alternative_val
-        )
-      }, numeric(1)))
-    }, numeric(1))
-
-    summaries <- lapply(seq_len(n_cols), function(c) {
-      a <- atoms[[c]]
-      list(
-        table = data.frame(
-          Count        = a$k,
-          Probability  = a$w,
-          BF_H0        = a$bf_h0,
-          BF_HA        = a$bf_ha,
-          BF_HA_over_H0 = a$bf_ratio
-        ),
-        mean_bf_h0            = mean_h0_cum[c],
-        mean_bf_ha            = mean_ha_cum[c],
-        mean_bf_ratio         = mean_rt_cum[c],
-        median_bf_h0          = exp(conv_weighted_median(dist_h0[[c]])),
-        median_bf_ha          = exp(conv_weighted_median(dist_ha[[c]])),
-        median_bf_ratio       = exp(conv_weighted_median(dist_rt[[c]])),
-        median_log10_h0       = conv_weighted_median(dist_h0[[c]]) / log(10),
-        median_log10_ha       = conv_weighted_median(dist_ha[[c]]) / log(10),
-        median_log10_ratio    = conv_weighted_median(dist_rt[[c]]) / log(10),
-        prop_above_threshold       = conv_prop_above(dist_ha[[c]], log_thr),
-        prop_above_threshold_ratio = conv_prop_above(dist_rt[[c]], log_thr)
-      )
-    })
-
-    list(
-      log_bf_h0_cum    = log_bf_h0_cum,
-      log_bf_ha_cum    = log_bf_ha_cum,
-      log_bf_ratio_cum = log_bf_ratio_cum,
-      power_values     = power_values,
-      n_value          = n_value,
-      summaries        = summaries
-    )
-  }
-
   simulate_all_rows <- function() {
     init_column_defaults()
     n_rows <- input$n_rows
@@ -3217,6 +3260,114 @@ server <- function(input, output, session) {
     else if (v != round(v))     { updateNumericInput(session, "n_cols", value = max(1L, round(v))); session$sendCustomMessage("shake_input", list(id="n_cols")) }
   }, priority = 1000)
 
+  # Compute-time-estimate threshold shared by the modal, its live status
+  # display, and the auto-close/proceed logic below.
+  grid_time_threshold <- 130000
+
+  # TRUE while the large-k confirmation modal is open. Set in the priority=999
+  # observer BEFORE showModal() so it is already TRUE in the same flush.
+  render_blocked <- reactiveVal(FALSE)
+
+  # Incremented only on confirmation (reduce-to-safe or proceed). Gated
+  # renderers take a reactive dependency on this value so they re-render after
+  # confirmation, but they check render_blocked via isolate() so that *setting*
+  # render_blocked=TRUE (modal appears) does NOT trigger a re-render. The net
+  # effect: background content is frozen while the modal is showing.
+  unblock_trigger <- reactiveVal(0L)
+
+  # Tracks the largest k²×scenarios the user has explicitly confirmed, so that
+  # we don't re-show the modal for the same (or smaller) combination after the
+  # user already said "proceed."
+  last_confirmed_est <- reactiveVal(grid_time_threshold)
+
+  # Gate used by all expensive renderUI blocks. Returns FALSE (block) exactly
+  # while render_blocked is TRUE — no dependency on input$n_cols or n_rows.
+  grid_render_ok <- reactive({ !render_blocked() })
+
+  grid_render_blocked_ui <- function() {
+    div(style = "padding:24px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;",
+        "Waiting for confirmation of the large predictions × scenarios combination above.")
+  }
+
+  observe({
+    n_k <- input$n_cols
+    n_r <- input$n_rows
+    if (is.null(n_k) || is.null(n_r) || !is.finite(n_k) || !is.finite(n_r)) return()
+    # Per-scenario compute time scales roughly quadratically in k (empirically
+    # ~4.6e-4 * k^2 seconds per scenario at default settings, single core), and
+    # linearly in the number of scenarios. k^2 * n_r is a simple proxy for that
+    # (worst-case, single-core, sequential estimate) — using k alone or a plain
+    # k * n_r product badly underestimates the actual cost. Threshold 130000
+    # corresponds to roughly a minute worst-case, calibrated so k=200 with 3
+    # scenarios (confirmed tolerable in practice) sits just under it.
+    time_estimate <- (n_k ^ 2) * n_r
+    if (time_estimate > grid_time_threshold && time_estimate > isolate(last_confirmed_est())) {
+      render_blocked(TRUE)   # flip gate BEFORE showModal so renderers see it immediately
+      showModal(modalDialog(
+        title = "Large number of predictions × scenarios",
+        paste0("You have ", n_k, " prediction", if (n_k != 1) "s" else "",
+               " and ", n_r, " scenario", if (n_r != 1) "s" else "",
+               ". This combination can take a long time to compute and render, ",
+               "and the app may appear unresponsive while it works."),
+        div(style = "display:flex; gap:16px; margin-top:12px; align-items:flex-end;",
+          numericInput("n_cols_modal_edit", "Predictions (k)", value = n_k, min = 1, step = 1, width = "140px"),
+          numericInput("n_rows_modal_edit", "Scenarios",       value = n_r, min = 1, step = 1, width = "140px")
+        ),
+        uiOutput("grid_time_modal_status"),
+        footer = tagList(
+          actionButton("n_cols_confirm_proceed", "Proceed with current values", class = "btn-primary")
+        ),
+        easyClose = FALSE
+      ))
+    }
+  }, priority = 999)
+
+  # Live status line inside the modal: recomputes on every edit and reports
+  # whether the current (edited) combination is now under the threshold.
+  output$grid_time_modal_status <- renderUI({
+    nk <- input$n_cols_modal_edit %||% input$n_cols
+    nr <- input$n_rows_modal_edit %||% input$n_rows
+    if (is.null(nk) || is.null(nr) || !is.finite(nk) || !is.finite(nr) || nk < 1 || nr < 1) return(NULL)
+    est <- (nk ^ 2) * nr
+    ok  <- est <= grid_time_threshold
+    div(style = paste0("margin-top:10px; font-size:12px; color:", if (ok) "#166534" else "#b45309", ";"),
+        paste0("predictions² × scenarios = ", nk, "² × ", nr, " = ", format(est, big.mark = ","),
+               " — threshold is ", format(grid_time_threshold, big.mark = ","), ". ",
+               if (ok) "This is now within a comfortable range; closing…" else "Still above the threshold."))
+  })
+
+  # As soon as the edited values fall at/under the threshold, apply them to
+  # the real inputs and close the modal automatically — no button needed.
+  observeEvent(list(input$n_cols_modal_edit, input$n_rows_modal_edit), {
+    nk <- input$n_cols_modal_edit
+    nr <- input$n_rows_modal_edit
+    if (is.null(nk) || is.null(nr) || !is.finite(nk) || !is.finite(nr) || nk < 1 || nr < 1) return()
+    est <- (nk ^ 2) * nr
+    if (est <= grid_time_threshold) {
+      last_confirmed_est(est)
+      confirmed_n_cols(as.integer(nk))
+      confirmed_n_rows(as.integer(nr))
+      render_blocked(FALSE)
+      unblock_trigger(isolate(unblock_trigger()) + 1L)
+      updateNumericInput(session, "n_cols", value = nk)
+      updateNumericInput(session, "n_rows", value = nr)
+      removeModal()
+    }
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$n_cols_confirm_proceed, {
+    nk <- isolate(input$n_cols_modal_edit) %||% isolate(input$n_cols)
+    nr <- isolate(input$n_rows_modal_edit) %||% isolate(input$n_rows)
+    last_confirmed_est((nk ^ 2) * nr)
+    confirmed_n_cols(as.integer(nk))
+    confirmed_n_rows(as.integer(nr))
+    render_blocked(FALSE)
+    unblock_trigger(isolate(unblock_trigger()) + 1L)
+    updateNumericInput(session, "n_cols", value = nk)
+    updateNumericInput(session, "n_rows", value = nr)
+    removeModal()
+  })
+
   observe({
     v <- input$n_rows
     if (is.null(v)) return()
@@ -3231,9 +3382,10 @@ server <- function(input, output, session) {
       session$sendCustomMessage("shake_input", list(id="bf_threshold")) }
   })
 
-  observeEvent(list(input$n_rows, input$n_cols), {
-    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
-    n_cols_in <- suppressWarnings(as.integer(input$n_cols %||% NA_integer_))
+  observeEvent(list(n_rows_d(), n_cols_d()), {
+    if (isolate(render_blocked())) return()
+    n_rows_in <- suppressWarnings(as.integer(n_rows_d() %||% NA_integer_))
+    n_cols_in <- suppressWarnings(as.integer(n_cols_d() %||% NA_integer_))
     req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1,
         isTRUE(is.finite(n_cols_in)) && n_cols_in >= 1)
 
@@ -3357,6 +3509,7 @@ server <- function(input, output, session) {
     compute_pending(FALSE)
     init_column_defaults()
     n_rows <- input$n_rows
+
     use_par <- isTRUE(input$use_parallel)
     n_cores <- if (use_par) max(1L, min(parallel::detectCores(logical = FALSE) - 1L, n_rows)) else 1L
     all_params <- lapply(seq_len(n_rows), extract_row_params)
@@ -3420,7 +3573,7 @@ server <- function(input, output, session) {
   # arrives as a NULL -> value transition that ignoreInit = TRUE would swallow.
   # The all.equal() guard against `stored` absorbs the harmless initial value.
   observe({
-    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
+    n_rows_in <- suppressWarnings(as.integer(n_rows_d() %||% NA_integer_))
     req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1)
     for (r in seq_len(n_rows_in)) {
       key <- paste0("n_sync_", r)
@@ -3449,10 +3602,11 @@ server <- function(input, output, session) {
   # field's handler instead of the old O(rows*cols) full-grid rescan.
   # (ignoreInit left at default FALSE for the same reason as the N watchers.)
   observe({
-    n_rows_in <- suppressWarnings(as.integer(input$n_rows %||% NA_integer_))
-    n_cols_in <- suppressWarnings(as.integer(input$n_cols %||% NA_integer_))
+    n_rows_in <- suppressWarnings(as.integer(n_rows_d() %||% NA_integer_))
+    n_cols_in <- suppressWarnings(as.integer(n_cols_d() %||% NA_integer_))
     req(isTRUE(is.finite(n_rows_in)) && n_rows_in >= 1,
         isTRUE(is.finite(n_cols_in)) && n_cols_in >= 1)
+    if (isolate(render_blocked())) return()
     for (r in seq_len(n_rows_in)) {
       for (c in seq_len(n_cols_in)) {
         key <- paste0("cell_sync_", r, "_", c)
@@ -3596,8 +3750,8 @@ server <- function(input, output, session) {
 
 
   observe({
-    req(input$n_rows)
-    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
+    req(n_rows_d())
+    for (r in seq_len(max(1L, as.integer(safe_num(n_rows_d(), 1L))))) {
       key <- paste0("plot_handler_", r)
       if (is.null(handlers_created[[key]])) {
         handlers_created[[key]] <- TRUE
@@ -3627,9 +3781,10 @@ server <- function(input, output, session) {
   })
 
   observe({
-    req(input$n_rows, input$n_cols)
-    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
-      for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) {
+    req(n_rows_d(), n_cols_d())
+    if (isolate(render_blocked())) return()
+    for (r in seq_len(max(1L, as.integer(safe_num(n_rows_d(), 1L))))) {
+      for (c in seq_len(max(1L, as.integer(safe_num(n_cols_d(), 1L))))) {
         key <- paste0("show_sim_handler_", r, "_", c)
         if (is.null(show_sim_handlers_created[[key]])) {
           show_sim_handlers_created[[key]] <- TRUE
@@ -3746,9 +3901,10 @@ server <- function(input, output, session) {
   })
 
   observe({
-    req(input$n_rows, input$n_cols)
-    for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
-      for (c in seq_len(max(1L, as.integer(safe_num(input$n_cols, 1L))))) {
+    req(n_rows_d(), n_cols_d())
+    if (isolate(render_blocked())) return()
+    for (r in seq_len(max(1L, as.integer(safe_num(n_rows_d(), 1L))))) {
+      for (c in seq_len(max(1L, as.integer(safe_num(n_cols_d(), 1L))))) {
         key <- paste0("show_hist_handler_", r, "_", c)
         if (is.null(show_hist_handlers_created[[key]])) {
           show_hist_handlers_created[[key]] <- TRUE
@@ -4342,11 +4498,20 @@ server <- function(input, output, session) {
     # param list and dispatches via par_lapply (which uses a socket cluster on Windows).
     # Avoids passing a closure to socket workers, which cannot inherit the reactive env.
     conv_h_nf  <- as.numeric(isolate(input$conv_h) %||% 0.01)
+
+    # On Windows, build ONE cluster and reuse it across every bisection round below,
+    # instead of letting par_lapply spin up/tear down a fresh cluster on each call —
+    # that per-round startup cost otherwise dominates the runtime for large k.
+    shared_cl <- if (.Platform$OS.type == "windows" && use_par && nf_cores > 1)
+      make_win_cluster(nf_cores, .worker_fns, envir = environment())
+    else NULL
+    if (!is.null(shared_cl)) on.exit(parallel::stopCluster(shared_cl), add = TRUE)
+
     bf_par_map <- function(pts) {
       items <- lapply(pts, function(n)
         list(r = 1, n_value = n, n_cols = pred_idx, log_thr = log_thr,
              n_draw = 0L, conv_h = conv_h_nf, cols = bf_cols))
-      res_list <- par_lapply(items, compute_row_from_params, length(pts), .worker_fns)
+      res_list <- par_lapply(items, compute_row_from_params, length(pts), .worker_fns, cl = shared_cl)
       lapply(res_list, function(r) {
         if (is.null(r)) return(NA_real_)
         s <- r$summaries[[pred_idx]]
@@ -4909,6 +5074,20 @@ server <- function(input, output, session) {
   n_rows_d <- debounce(reactive(input$n_rows), 400)
   n_cols_d <- debounce(reactive(input$n_cols), 400)
 
+  # Confirmed dimensions: set synchronously in confirm handlers so renders
+  # triggered by unblock_trigger see the new value immediately, not the stale
+  # input$n_cols that hasn't round-tripped through the browser yet.
+  confirmed_n_cols <- reactiveVal(NULL)
+  confirmed_n_rows <- reactiveVal(NULL)
+  observe({
+    v <- n_cols_d()
+    if (!is.null(v) && !identical(isolate(confirmed_n_cols()), v)) confirmed_n_cols(v)
+  })
+  observe({
+    v <- n_rows_d()
+    if (!is.null(v) && !identical(isolate(confirmed_n_rows()), v)) confirmed_n_rows(v)
+  })
+
 
   output$card_grid_header <- renderUI({
     req(n_rows_d(), n_cols_d())
@@ -4973,9 +5152,9 @@ server <- function(input, output, session) {
   # The row-side (N input + total) is a separate output so it never re-renders
   # due to hypothesis or results changes — preventing mid-edit value resets.
   observe({
-    req(n_rows_d(), n_cols_d())
-    n_rows <- n_rows_d()
-    n_cols <- n_cols_d()
+    req(n_rows_d(), n_cols_d(), grid_render_ok())
+    n_rows <- confirmed_n_rows() %||% n_rows_d()
+    n_cols <- confirmed_n_cols() %||% n_cols_d()
 
     for (r in seq_len(n_rows)) {
       local({
@@ -5027,6 +5206,8 @@ server <- function(input, output, session) {
         # Cards panel: re-renders on results or hypothesis changes.
         output[[paste0("card_row_", rr)]] <- renderUI({
           results_display_version()
+          unblock_trigger()
+          if (isolate(render_blocked())) return(NULL)
           init_column_defaults()
 
           h1_wiggle_val      <- safe_num(isolate(input$h1_wiggle), 0.000001)
@@ -5069,8 +5250,11 @@ server <- function(input, output, session) {
 
   # ── Data entry tab ────────────────────────────────────────────────────────
   output$de_inputs_ui <- renderUI({
-    n_pred   <- safe_num(input$n_cols, 3L)
-    n_global <- isolate(input$de_n_global) %||% 20
+    restore_n_trigger()  # re-render after session restore repopulates `stored`
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_pred   <- safe_num(confirmed_n_cols(), 3L)
+    n_global <- stored[["de_n_global"]] %||% isolate(input$de_n_global) %||% 20
     tagList(
       # ── Global defaults box ──────────────────────────────
       div(class = "de-global-box",
@@ -5091,8 +5275,11 @@ server <- function(input, output, session) {
           tags$span("N")
         ),
         lapply(seq_len(n_pred), function(i) {
-          cur_k <- isolate(input[[paste0("de_k_", i)]]) %||% 0
-          cur_n <- isolate(input[[paste0("de_n_", i)]]) %||% n_global
+          # Prefer a restored value (from a loaded session) over whatever is
+          # currently in `input`, since a session restore recreates this UI
+          # from scratch and `input` still holds pre-restore/default values.
+          cur_k <- stored[[paste0("de_k_", i)]] %||% isolate(input[[paste0("de_k_", i)]]) %||% 0
+          cur_n <- stored[[paste0("de_n_", i)]] %||% isolate(input[[paste0("de_n_", i)]]) %||% n_global
           div(class = "de-pred-row",
             tags$span(class = "de-pred-label", paste0("Pred. ", i)),
             numericInput(paste0("de_k_", i), NULL, value = cur_k,
@@ -5126,7 +5313,9 @@ server <- function(input, output, session) {
   })
 
   output$de_results_ui <- renderUI({
-    n_pred  <- safe_num(input$n_cols, 3L)
+    unblock_trigger()
+    if (isolate(render_blocked())) return(NULL)
+    n_pred  <- safe_num(confirmed_n_cols(), 3L)
     wiggle  <- safe_num(input$h1_wiggle, 0.000001)
     sort_by <- input$de_sort_by %||% "pred"
 
@@ -5205,14 +5394,23 @@ server <- function(input, output, session) {
 
   snapshot_path <- tempfile(fileext = ".rds")
   observe({
-    n_c <- safe_num(input$n_cols, 1L)
-    n_r <- safe_num(input$n_rows, 1L)
+    n_c <- safe_num(n_cols_d(), 1L)
+    n_r <- safe_num(n_rows_d(), 1L)
     req(is.finite(n_c) && n_c >= 1, is.finite(n_r) && n_r >= 1)
+    if (isolate(render_blocked())) return()
     snap <- list()
     for (c in seq_len(n_c)) {
       for (sfx in c("_h1", "_h1_ref", "_h1_relation")) {
         k <- paste0("col_", c, sfx)
         v <- stored[[k]]
+        if (!is.null(v)) snap[[k]] <- v
+      }
+      # Data Analysis tab per-prediction inputs (Successes / N) — these are
+      # dynamically rendered (recreated when n_cols changes) and read directly
+      # from `input`, not `stored`, so capture their live values here instead.
+      for (pfx in c("de_k_", "de_n_")) {
+        k <- paste0(pfx, c)
+        v <- input[[k]]
         if (!is.null(v)) snap[[k]] <- v
       }
     }
@@ -5237,9 +5435,12 @@ server <- function(input, output, session) {
         conv_h              = input$conv_h,
         de_sort_by          = input$de_sort_by,
         de_sort_dir         = input$de_sort_dir,
+        de_n_global         = input$de_n_global,
         set_all_h1_value    = input$set_all_h1_value,
         set_all_h1_ref      = input$set_all_h1_ref,
-        set_all_h1_relation = input$set_all_h1_relation
+        set_all_h1_relation = input$set_all_h1_relation,
+        nf_target           = input$nf_target,
+        nf_max_n            = input$nf_max_n
       ),
       stored = snap
     )
@@ -5271,6 +5472,10 @@ server <- function(input, output, session) {
     #    and overwrite the restored values with stale UI defaults.
     sync_lock(TRUE)
     for (key in names(state$stored)) stored[[key]] <- state$stored[[key]]
+    # de_n_global lives in `inputs` (it's a single scalar, not per-prediction)
+    # but de_inputs_ui reads it from `stored` since that UI block is rebuilt
+    # from scratch on restore — mirror it there too.
+    if (!is.null(inp$de_n_global)) stored[["de_n_global"]] <- inp$de_n_global
     sync_lock(FALSE)
 
     # 2. Update grid dimensions — triggers init_column_defaults which only fills NULLs
@@ -5296,6 +5501,8 @@ server <- function(input, output, session) {
     if (!is.null(inp$set_all_h1_value))    updateNumericInput(session,  "set_all_h1_value",    value    = inp$set_all_h1_value)
     if (!is.null(inp$set_all_h1_ref))      updateNumericInput(session,  "set_all_h1_ref",      value    = inp$set_all_h1_ref)
     if (!is.null(inp$set_all_h1_relation)) updateSelectInput(session,   "set_all_h1_relation", selected = inp$set_all_h1_relation)
+    if (!is.null(inp$nf_target))           updateNumericInput(session,  "nf_target",           value    = inp$nf_target)
+    if (!is.null(inp$nf_max_n))            updateNumericInput(session,  "nf_max_n",            value    = inp$nf_max_n)
 
     # 5. Re-render N inputs with restored values
     restore_n_trigger(isolate(restore_n_trigger()) + 1L)
