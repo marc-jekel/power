@@ -3333,7 +3333,9 @@ server <- function(input, output, session) {
     div(style = paste0("margin-top:10px; font-size:12px; color:", if (ok) "#166534" else "#b45309", ";"),
         paste0("predictions² × scenarios = ", nk, "² × ", nr, " = ", format(est, big.mark = ","),
                " — threshold is ", format(grid_time_threshold, big.mark = ","), ". ",
-               if (ok) "This is now within a comfortable range; closing…" else "Still above the threshold."))
+               if (ok) "This is now within a comfortable range; closing…" else "Still above the threshold."),
+        div(style = "margin-top:6px; font-size:11px; color:#6b7280;",
+            "k² because each additional prediction slows things down more than the previous one — not by a fixed amount, but by an increasing one (details: k−1 sequential FFT convolutions, each over a wider distribution than the last)."))
   })
 
   # As soon as the edited values fall at/under the threshold, apply them to
