@@ -91,6 +91,14 @@ fmt_html <- function(...) {
 
 fmt_prob <- function(x, digits = 4) {
   if (length(x) == 0 || is.na(x) || !is.finite(x)) return("—")
+  if (x > 0 && x < 10^(-digits)) {
+    s     <- formatC(x, format = "e", digits = 2)
+    parts <- strsplit(s, "e")[[1]]
+    mant  <- as.numeric(parts[1])
+    exp   <- as.integer(parts[2])
+    if (abs(mant - 1) < 0.005) return(paste0("10^", exp))
+    return(paste0(signif(mant, 3), "×10^", exp))
+  }
   formatC(x, format = "f", digits = digits, drop0trailing = TRUE)
 }
 
@@ -2561,7 +2569,9 @@ compute_row_from_params <- function(p) {
   }
 
   # 5) Frequentist power per prediction (cumulative across predictions).
+  # Bonferroni: all c_end tests use alpha/c_end (standard Bonferroni for c_end tests).
   power_values <- vapply(seq_len(n_cols), function(c_end) {
+    alpha_eff <- if (isTRUE(p$use_bonferroni)) p$alpha / c_end else p$alpha
     prod(vapply(seq_len(c_end), function(c) {
       col <- p$cols[[c]]
       alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
@@ -2569,7 +2579,7 @@ compute_row_from_params <- function(p) {
         n = n_value,
         p_true = col$p_true,
         p0 = col$h0_ref,
-        alpha = col$alpha_eff,
+        alpha = alpha_eff,
         alternative = alternative_val
       )
     }, numeric(1)))
@@ -3202,13 +3212,15 @@ server <- function(input, output, session) {
       )
     })
     list(
-      r       = r,
-      n_value = n_value,
-      n_cols  = n_cols,
-      log_thr = log(input$bf_threshold),
-      n_draw  = max(0L, as.integer(2000L)),
-      conv_h  = as.numeric(input$conv_h),
-      cols    = cols
+      r             = r,
+      n_value       = n_value,
+      n_cols        = n_cols,
+      log_thr       = log(input$bf_threshold),
+      n_draw        = max(0L, as.integer(2000L)),
+      conv_h        = as.numeric(input$conv_h),
+      alpha         = as.numeric(input$alpha),
+      use_bonferroni = isTRUE(input$use_bonferroni),
+      cols          = cols
     )
   }
 
@@ -4369,7 +4381,7 @@ server <- function(input, output, session) {
         p_true      = p_true,
         h0_ref      = h0_ref, h0_relation = h0_rel,
         h1_ref      = h1_ref, h1_relation = h1_rel,
-        alpha_eff   = if (isTRUE(input$use_bonferroni)) input$alpha / i else input$alpha
+        alpha_eff   = if (isTRUE(input$use_bonferroni)) input$alpha / pred_idx else input$alpha
       )
     })
 

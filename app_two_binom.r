@@ -2818,15 +2818,19 @@ compute_row_from_params <- function(p) {
   }
 
   # 5) Frequentist power per prediction (cumulative product).
-  single_powers <- vapply(seq_len(n_cols), function(c) {
-    col <- p$cols[[c]]
-    alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
-    two_group_power_exact(
-      n_ctrl = n_value, n_exp = n_value,
-      p_ctrl = col$p_ctrl, p_exp = col$p_exp,
-      alpha = col$alpha_eff, alternative = alternative_val,
-      delta = col$h0_ref %||% 0, w_tol = w_tol
-    )
+  # Bonferroni: all c_end tests use alpha/c_end (standard Bonferroni for c_end tests).
+  single_powers <- vapply(seq_len(n_cols), function(c_end) {
+    alpha_eff <- if (isTRUE(p$use_bonferroni)) p$alpha / c_end else p$alpha
+    prod(vapply(seq_len(c_end), function(c) {
+      col <- p$cols[[c]]
+      alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
+      two_group_power_exact(
+        n_ctrl = n_value, n_exp = n_value,
+        p_ctrl = col$p_ctrl, p_exp = col$p_exp,
+        alpha = alpha_eff, alternative = alternative_val,
+        delta = col$h0_ref %||% 0, w_tol = w_tol
+      )
+    }, numeric(1)))
   }, numeric(1))
 
   summaries <- lapply(seq_len(n_cols), function(c) {
@@ -2849,7 +2853,7 @@ compute_row_from_params <- function(p) {
     log_bf_h0_cum    = log_bf_h0_cum,
     log_bf_ha_cum    = log_bf_ha_cum,
     log_bf_ratio_cum = log_bf_ratio_cum,
-    power_values     = cumprod(single_powers),
+    power_values     = single_powers,
     n_value          = n_value,
     summaries        = summaries,
     atoms            = atoms
@@ -3478,15 +3482,17 @@ server <- function(input, output, session) {
     })
 
     list(
-      r       = r,
-      n_value = n_value,
-      n_cols  = n_cols,
-      log_thr = log(input$bf_threshold),
-      n_draw  = max(0L, as.integer(2000L)),
-      w_tol   = w_tol,
-      conv_h  = as.numeric(input$conv_h),
-      quad_G  = input$quad_G,
-      cols    = cols
+      r              = r,
+      n_value        = n_value,
+      n_cols         = n_cols,
+      log_thr        = log(input$bf_threshold),
+      n_draw         = max(0L, as.integer(2000L)),
+      w_tol          = w_tol,
+      conv_h         = as.numeric(input$conv_h),
+      quad_G         = input$quad_G,
+      alpha          = alpha,
+      use_bonferroni = use_bonferroni,
+      cols           = cols
     )
   }
 
@@ -4731,7 +4737,7 @@ server <- function(input, output, session) {
         p_ctrl = p_ctrl, p_exp = p_exp,
         h0_ref = h0_ref, h0_relation = h0_rel,
         h1_ref = h1_ref, h1_relation = h1_rel,
-        alpha_eff = if (isTRUE(input$use_bonferroni)) input$alpha / i else input$alpha
+        alpha_eff = if (isTRUE(input$use_bonferroni)) input$alpha / pred_idx else input$alpha
       )
     })
 
