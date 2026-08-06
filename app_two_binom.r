@@ -3477,7 +3477,7 @@ server <- function(input, output, session) {
         h0_relation = hyp$h0_relation,
         h1_ref     = hyp$h1_ref,
         h1_relation = hyp$h1_relation,
-        alpha_eff  = if (use_bonferroni) alpha / c else alpha
+        alpha_eff  = if (use_bonferroni) alpha / n_cols else alpha
       )
     })
 

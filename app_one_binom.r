@@ -3201,7 +3201,7 @@ server <- function(input, output, session) {
     n_value <- stored[[paste0("N_", r)]]
     cols <- lapply(seq_len(n_cols), function(c) {
       hyp <- get_effective_hypotheses(c)
-      alpha_eff <- if (isTRUE(input$use_bonferroni)) input$alpha / c else input$alpha
+      alpha_eff <- if (isTRUE(input$use_bonferroni)) input$alpha / n_cols else input$alpha
       list(
         p_true      = stored[[paste0("col_", c, "_h1")]],
         h0_ref      = hyp$h0_ref,
