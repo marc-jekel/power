@@ -394,23 +394,6 @@ Table 1: <code>.13</code>, <code>.62</code>, <code>.86</code>,
 <code>&lt; 10^-25</code> down to <code>.13</code> (k = 15/30, with
 correction).</p>
 </div>
-<div id="table-2-power-of-order-constrained-tests-not-reproduced-here" class="section level2">
-<h2>Table 2: power of order-constrained tests (not reproduced here)</h2>
-<p>Table 2 reports the power of a genuinely <em>order-constrained</em>
-frequentist test — a likelihood-ratio test against the constrained
-maximum-likelihood fit under <span class="math inline">\(jH_0\)</span>,
-with an asymptotic chi-bar-square reference distribution, computed by
-100,000 Monte Carlo simulations per cell (about five days of compute on
-10 cores, per the manuscript). That is a different statistical method
-from <code>power_grid()</code>’s conventional power, which is simply the
-probability that all <code>k</code> one-sided binomial tests are
-individually significant. The manuscript computed Table 2 with dedicated
-order-constrained software (<code>QTest</code> or the R package
-<code>multinomineq</code>; see the paper’s discussion in the section
-preceding Table 2), not with the Shiny apps <code>manypred</code> is
-built from, so <code>manypred</code> has no function that reproduces it,
-and this vignette does not attempt to.</p>
-</div>
 <div id="table-3-maximum-possible-bayes-factors" class="section level2">
 <h2>Table 3: maximum possible Bayes factors</h2>
 <p>The largest Bayes factor any single prediction of the form <span class="math inline">\(H_A: \theta \gg
