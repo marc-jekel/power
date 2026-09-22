@@ -21,8 +21,9 @@ library(manypred)
 
 All examples use one-sided predictions of the form $H_0: \theta \le
 \theta_0$, $H_A: \theta \gg \theta_0$, with $\theta_0 = 0.5$ and a true
-$\theta_A = 0.6$ ("a small effect"), for the one-group design; and $\theta_c
-= 0.5$, $\theta_t = 0.6$ for the two-group (treatment-vs-control) design.
+$\theta_A = 0.6$ ("a small effect"), for the one-group design; and, for the
+two-group (treatment-vs-control) design, $H_0: \theta_t \le \theta_c$, $H_A:
+\theta_t \gg \theta_c$, with true values $\theta_c = 0.5$, $\theta_t = 0.6$.
 These are the defaults of every function below, so most calls only need `n`
 and `k`.
 
