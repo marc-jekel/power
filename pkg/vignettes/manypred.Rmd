@@ -11,9 +11,9 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-This vignette walks through the numbered tables of Jekel, Regenwetter, and
-Chen ("You May Not Be So Powerless After All") and reproduces each one with
-`manypred`. It doubles as a tour of the package's functions.
+This vignette walks through the numbered tables of Jekel, Regenwetter,
+Cavagnaro, and Chen ("You May Not Be So Powerless After All") and reproduces
+each one with `manypred`. It doubles as a tour of the package's functions.
 
 ```{r setup}
 library(manypred)
