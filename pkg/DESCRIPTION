@@ -6,7 +6,8 @@ Authors@R: c(
            comment = c(ORCID = "0000-0002-9146-0306")),
     person("Michel", "Regenwetter", role = "aut",
            comment = c(ORCID = "0000-0002-5607-9016")),
-    person("Daniel R.", "Cavagnaro", role = "aut"),
+    person("Daniel R.", "Cavagnaro", role = "aut",
+           comment = c(ORCID = "0000-0001-5945-1269")),
     person("Meichai", "Chen", role = "aut",
            comment = c(ORCID = "0000-0001-6435-9109")))
 Description: Power analysis, Bayes factor power analysis, sample size planning
