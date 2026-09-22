@@ -1,0 +1,27 @@
+Package: manypred
+Title: Power and Bayes Factors for Joint Predictions
+Version: 0.0.0.9000
+Authors@R: c(
+    person("Marc", "Jekel", email = "mjekel@uni-koeln.de", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0002-9146-0306")),
+    person("Michel", "Regenwetter", role = "aut",
+           comment = c(ORCID = "0000-0002-5607-9016")),
+    person("Meichai", "Chen", role = "aut",
+           comment = c(ORCID = "0000-0001-6435-9109")))
+Description: Power analysis, Bayes factor power analysis, sample size planning
+    and data analysis for a theory's joint predictions, treated as a single
+    order-constrained hypothesis. Covers one-sided hypotheses about binomial
+    proportions, for one group per prediction or treatment versus control
+    groups. Accompanies Jekel, Regenwetter, and Chen (in preparation), "You
+    May Not Be So Powerless After All".
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Depends: R (>= 4.1.0)
+Imports: parallel, stats, utils
+Suggests: ggplot2, knitr, rmarkdown, testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+URL: https://github.com/marc-jekel/power
+BugReports: https://github.com/marc-jekel/power/issues
+RoxygenNote: 7.3.2

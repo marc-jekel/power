@@ -1,0 +1,207 @@
+---
+title: "Reproducing the manuscript's tables"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproducing the manuscript's tables}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This vignette walks through the numbered tables of Jekel, Regenwetter, and
+Chen ("You May Not Be So Powerless After All") and reproduces each one with
+`manypred`. It doubles as a tour of the package's functions.
+
+```{r setup}
+library(manypred)
+```
+
+All examples use the manuscript's running scenario: one-sided predictions of
+the form $H_0: \theta \le \theta_0$, $H_A: \theta \gg \theta_0$, with
+$\theta_0 = 0.5$ and a true $\theta_A = 0.6$ ("a small effect"), for the
+one-group design; and $\theta_c = 0.5$, $\theta_t = 0.6$ for the two-group
+(treatment-vs-control) design. These are the defaults of every function below,
+so most calls only need `n` and `k`.
+
+## Table 1: deteriorating power with multiple predictions
+
+Conventional power to reject all `k` Null hypotheses, with and without a
+Bonferroni correction (`alpha / k`), for `k` = 1, 15, or 30 predictions.
+`power_grid()` computes both in one call; `bf = FALSE` skips the (here,
+unneeded) Bayes factor computation, which keeps the call fast.
+
+```{r table1}
+power_grid(n = c(20, 100, 200, 500), k = c(1, 15, 30), bf = FALSE)
+power_grid(n = c(20, 100, 200, 500), k = c(15, 30), bonferroni = TRUE, bf = FALSE)
+```
+
+Compare the `power` column above with the manuscript's Table 1: `.13`, `.62`,
+`.86`, `.998` (k = 1); `< 10^-13` down to `.97` (k = 15/30, no correction); and
+`< 10^-25` down to `.13` (k = 15/30, with correction).
+
+## Table 4: ballooning median Bayes factors
+
+Median Bayes factors for $jH_0$ vs $UBM$, $jH_A$ vs $UBM$, and $jH_A$ vs
+$jH_0$. The manuscript computed this table with a finer convolution bin size,
+`h = 0.002`, than the package default (`h = 0.01`); pass it explicitly to
+match the published numbers precisely (the default is accurate to about three
+significant figures, which suffices for everyday use).
+
+```{r table4}
+g4 <- power_grid(n = c(5, 10, 20, 100), k = c(6, 15, 30), h = 0.002)
+g4[, c("n", "k", "median_bf_h0", "median_bf_ha", "median_bf_ratio")]
+```
+
+## Table 5: Bayes factor power
+
+The probability of obtaining $\mathrm{BF}(jH_A \text{ vs } UBM) > \tau$, with
+the default evidence threshold $\tau = 10$.
+
+```{r table5}
+power_grid(n = c(5, 10, 20, 100), k = c(6, 15, 30))[, c("n", "k", "bf_power_ubm")]
+```
+
+The `bf_power_ubm` column matches the manuscript's Table 5: from `.10` (N = 5,
+k = 6) up to `.98` (N = 20, k = 30) and effectively 1 at N = 100.
+
+### Figure: power and Bayes factor power over many predictions
+
+`plot()` draws this as curves, one colour per sample size, solid for Bayes
+factor power and dashed for conventional power — the manuscript's Figures
+2 and 3.
+
+```{r figure-curves, fig.width = 7, fig.height = 4.5, eval = requireNamespace("ggplot2", quietly = TRUE)}
+g_curve <- power_grid(n = c(5, 10, 20, 100), k = 1:50)
+plot(g_curve)
+```
+
+A heatmap of the same grid, another view the app offers:
+
+```{r figure-heatmap, fig.width = 7, fig.height = 3, eval = requireNamespace("ggplot2", quietly = TRUE)}
+plot(g_curve, type = "heatmap")
+```
+
+### Distribution of the Bayes factor at one sample size
+
+`bf_distribution()` gives the full sampling distribution (not just its
+median), for the violin/box plots the app shows, e.g. Figure 4 at N = 40,
+k = 30 predictions in the two-group design:
+
+```{r figure-violin, fig.width = 6.5, fig.height = 2.6, eval = requireNamespace("ggplot2", quietly = TRUE)}
+d <- bf_distribution(n = 40, k = 30, design = "two_group", seed = 1)
+d
+plot(d, which = "ha_ubm")
+```
+
+## Table 6: treatment-versus-control conditions
+
+The two-group design: conventional power (top) and Bayes factor power
+(bottom).
+
+```{r table6}
+power_grid(n = c(20, 100, 200, 500), k = c(1, 15, 30), design = "two_group",
+           bf = FALSE)
+power_grid(n = c(20, 100, 200, 500), k = c(15, 30), design = "two_group",
+           bonferroni = TRUE, bf = FALSE)
+power_grid(n = c(20, 40, 100), k = c(6, 15, 30),
+           design = "two_group")[, c("n", "k", "bf_power_ubm")]
+```
+
+## Table 7: Taylor's sample size for 30 joint predictions
+
+`find_n()` searches for the minimum `n` that reaches a target power, both
+conventionally and for the Bayes factor (`BF(jH_A vs UBM) > tau`, the default
+`compare = "ubm"`). It reports the achieved power, the total number of
+participants, and whether the binomial "sawtooth" (power dipping just after
+first crossing the target) required nudging the answer up (`adjusted`).
+
+```{r table7}
+find_n(target = c(0.8, 0.9, 0.95), k = 30)
+```
+
+The manuscript's advisor-meeting example asks a different question: how many
+participants guarantee 95% Bayes factor power for $BF(jH_A \text{ vs } jH_0) >
+10$? That is `compare = "h0"`:
+
+```{r table7-h0}
+find_n(target = 0.95, k = 30, compare = "h0")
+```
+
+Four participants per prediction (120 in total) comfortably clear 95%, as
+Taylor tells the skeptical Charlie.
+
+Note on the conventional-power rows: binomial power is not monotonic in `n`
+(Kelter & Pawel, 2025), so "the minimum required sample size" is ambiguous.
+`find_n()` returns the first `n` after which power stays at or above the
+target for the next several sample sizes (421 for 80% power here), matching
+the manuscript's app. The manuscript's Table 7 itself reports N = 417 (80.88%
+power), which is neither this stability-checked answer nor the very first `n`
+whose power crosses the target (415, which promptly dips back to 78.0% at
+n = 416):
+
+```{r table7-crossing}
+g7 <- power_grid(n = 410:420, k = 30, bf = FALSE)
+g7[, c("n", "power")]                                       # 415 crosses, 416 dips back
+g7$n[which(g7$power >= 0.8)[1]]                              # first crossing: 415
+find_n(target = 0.8, k = 30, bf = FALSE)$n                   # stability-checked: 421
+```
+
+## Table 8: twenty joint treatment-versus-control studies
+
+The same search for the two-group design, `k` = 20 predictions.
+
+```{r table8}
+find_n(target = c(0.8, 0.9, 0.95), k = 20, design = "two_group")
+```
+
+This reproduces the manuscript's 26-to-1, 23-to-1 and 20.8-to-1 sample-size
+ratios (column `ratio`) between the conventional and Bayes-factor designs.
+
+## Appendix D: an illustrative data analysis
+
+Taylor runs the study at N = 17 per prediction, 30 predictions, and enters the
+observed counts into the app's data-analysis tool. `analyze_counts()` is the
+scriptable equivalent: it returns the component Bayes factor for every
+prediction and, in the final `"joint"` row, their product.
+
+```{r appendix-d}
+taylor_x <- c(13, 11, 12, 10, 14, 11, 13,  9, 12, 10,
+              12, 13, 11, 10, 15, 12,  9, 11, 13, 10,
+               8,  8,  9, 12, 11, 13, 10,  6,  5, 12)
+analyze_counts(taylor_x, n = 17)
+```
+
+The joint row's `bf_ha` (about 19,536) is $BF(jH_A \text{ vs } UBM)$, comfortably
+past the $\tau = 10$ threshold the sample size was chosen for. Dividing by the
+joint `bf_h0` gives $BF(jH_A \text{ vs } jH_0) \approx 1.8 \times 10^{27}$, Taylor's
+answer to Charlie.
+
+The manuscript also asks what would happen if a single prediction had gone
+badly: prediction 29 with 0 successes instead of 5.
+
+```{r appendix-d-bad}
+x_bad <- taylor_x
+x_bad[29] <- 0
+g_bad <- analyze_counts(x_bad, n = 17)
+g_bad[g_bad$prediction %in% c("29", "joint"), ]
+```
+
+One catastrophically bad prediction (component BF about $7.6 \times 10^{-6}$)
+drags the joint Bayes factor from about 19,536 down to about 1.5 — evidence
+that is, as the manuscript puts it, "to almost nothing."
+
+## Reporting a table
+
+`latex_table()` formats a `power_grid()` result as a `booktabs` table in the
+style of the manuscript's tables. It returns LaTeX source as plain text (shown
+below); it does not run LaTeX itself, and an HTML page cannot render raw LaTeX
+either, so this only *displays* the source rather than a typeset table —
+paste it into a `.tex` document to see it typeset.
+
+```{r latex-table}
+g5 <- power_grid(n = c(5, 10, 20, 100), k = c(6, 15, 30))
+latex_table(g5, caption = "Bayes Factor Power to Support jH_A (over UBM)")
+```
