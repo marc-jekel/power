@@ -71,6 +71,13 @@ table in the manuscript.
 remotes::install_github("marc-jekel/power", subdir = "pkg")
 ```
 
+The above builds quickly and skips the vignette. To have `vignette("manypred")`
+work in your R session, add `build_vignettes = TRUE` (slower — knits the
+vignette on install, which takes about a minute). Either way, an already
+rendered copy is included in the repo at
+[`pkg/doc/manypred.html`](pkg/doc/manypred.html) — open it directly, no R
+required.
+
 The apps and the package are independent: the apps do not depend on the
 package, and the package does not launch the apps.
 
