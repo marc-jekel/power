@@ -562,11 +562,16 @@ how many participants guarantee 95% Bayes factor power for <span class="math inl
 95%, as Taylor tells the skeptical Charlie.</p>
 <p>Note on the conventional-power rows: binomial power is not monotonic
 in <code>n</code> (Kelter &amp; Pawel, 2025), so “the minimum required
-sample size” is ambiguous. <code>find_n()</code> returns the first
-<code>n</code> after which power stays at or above the target for the
-next several sample sizes (421 for 80% power here), matching the
+sample size” is ambiguous. <code>find_n()</code> already handles this
+automatically — internally, it is the manuscript’s app’s own
+search-and-stabilize logic, carried over verbatim — and returns the
+first <code>n</code> after which power stays at or above the target for
+the next several sample sizes (421 for 80% power here), matching the
 manuscript’s app and, following a correction, the manuscript’s own Table
-7. An earlier version of Table 7 instead reported the second
+7. The chunk below is not a different or additional method; it just
+unpacks <code>find_n()</code>’s search <em>manually</em>, with
+<code>power_grid()</code>, to show why 421 is correct and not 415 or
+417. An earlier version of Table 7 instead reported the second
 <code>n</code> whose power crosses the target (417 for 80%, at 80.88%
 power) — neither this stability-checked answer nor the very first
 crossing (415, which promptly dips back to 78.0% at n = 416):</p>
