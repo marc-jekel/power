@@ -1,6 +1,6 @@
-# You May Not Be So Powerless After All — Shiny Apps 
+# You May Not Be So Powerless After All — Shiny Apps & R Package
 
-Companion Shiny apps for:
+Companion Shiny apps and R package for:
 
 > Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in preparation). *You may not be so powerless after all.*
 
@@ -56,6 +56,23 @@ shiny::runApp("app_one_binom.r")
 # or
 shiny::runApp("app_two_binom.r")
 ```
+
+## R package
+
+The [`pkg/`](pkg/) directory contains **manypred**, an R package that extracts
+the apps' computational core into a scriptable, tested API — the same power,
+Bayes factor power, sample size search, and data analysis, callable from a
+script instead of a browser. See [`pkg/README.md`](pkg/README.md) for details
+and `vignette("manypred")` for a walkthrough that reproduces every numbered
+table in the manuscript.
+
+```r
+# install.packages("remotes")
+remotes::install_github("marc-jekel/power", subdir = "pkg")
+```
+
+The apps and the package are independent: the apps do not depend on the
+package, and the package does not launch the apps.
 
 ## License
 
