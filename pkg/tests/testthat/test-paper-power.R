@@ -39,3 +39,32 @@ test_that("Bonferroni gives every test alpha / k, not alpha / test index", {
   }, numeric(1)))
   expect_false(isTRUE(all.equal(joint_power(50, k, bonferroni = TRUE), sequential)))
 })
+
+# Table 3 of the manuscript (tab:maxBF): the theoretical ceiling on
+# BF(jH_A vs UBM), (1 / (0.5 - epsilon))^k, approached with data where every
+# observation is a success at a large sample size.
+
+test_that("the Bayes factor ceiling matches Table 3 (approx 2, approx 33,000, > 1e9)", {
+  ceiling_bf <- function(k, n = 500) {
+    g <- analyze_counts(x = rep(n, k), n = n)
+    g$bf_ha[g$prediction == "joint"]
+  }
+  expect_equal(round(ceiling_bf(1)), 2)
+  expect_equal(round(ceiling_bf(15), -3), 33000)
+  expect_gt(ceiling_bf(30), 1e9)
+})
+
+test_that("the ceiling equals (1 / (0.5 - epsilon))^k exactly", {
+  eps <- 1e-10
+  for (k in c(1, 6, 15, 30)) {
+    g <- analyze_counts(x = rep(500, k), n = 500)
+    expect_equal(g$bf_ha[g$prediction == "joint"], (1 / (0.5 - eps))^k, tolerance = 1e-6)
+  }
+})
+
+test_that("no finite amount of data can exceed the ceiling", {
+  for (k in c(1, 10)) {
+    below <- analyze_counts(x = rep(19, k), n = 20)  # not quite all successes
+    expect_lt(below$bf_ha[below$prediction == "joint"], (1 / 0.5)^k)
+  }
+})
