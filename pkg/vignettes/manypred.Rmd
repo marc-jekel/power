@@ -42,20 +42,6 @@ Compare the `power` column above with the manuscript's Table 1: `.13`, `.62`,
 `.86`, `.998` (k = 1); `< 10^-13` down to `.97` (k = 15/30, no correction); and
 `< 10^-25` down to `.13` (k = 15/30, with correction).
 
-## Table 2: power of order-constrained tests (not reproduced here)
-
-Table 2 reports the power of a genuinely *order-constrained* frequentist test
-— a likelihood-ratio test against the constrained maximum-likelihood fit under
-$jH_0$, with an asymptotic chi-bar-square reference distribution, computed by
-100,000 Monte Carlo simulations per cell (about five days of compute on 10
-cores, per the manuscript). That is a different statistical method from
-`power_grid()`'s conventional power, which is simply the probability that all
-`k` one-sided binomial tests are individually significant. The manuscript
-computed Table 2 with dedicated order-constrained software (`QTest` or the R
-package `multinomineq`; see the paper's discussion in the section preceding
-Table 2), not with the Shiny apps `manypred` is built from, so `manypred` has
-no function that reproduces it, and this vignette does not attempt to.
-
 ## Table 3: maximum possible Bayes factors
 
 The largest Bayes factor any single prediction of the form $H_A: \theta \gg
