@@ -2,7 +2,7 @@
 
 Companion Shiny apps for:
 
-> Jekel, M., Regenwetter, M., & Chen, M. (in preparation). *You may not be so powerless after all.*
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in preparation). *You may not be so powerless after all.*
 
 ## Background
 
@@ -37,7 +37,7 @@ App manuals are available at https://osf.io/w9pjz/
 
 If you use this software in your research, please cite the accompanying manuscript:
 
-> Jekel, M., Regenwetter, M., & Chen, M. (manuscript in preparation). *You may not be so powerless after all.*
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (manuscript in preparation). *You may not be so powerless after all.*
 
 This work benefited from the help of AI (Claude, Sonnet 4.6).
 
@@ -59,4 +59,4 @@ shiny::runApp("app_two_binom.r")
 
 ## License
 
-MIT © Marc Jekel, Michel Regenwetter, Meichai Chen 
+MIT © Marc Jekel, Michel Regenwetter, Daniel R. Cavagnaro, Meichai Chen 
