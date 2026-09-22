@@ -409,7 +409,7 @@ metric_tile <- function(label, value, accent = "neutral") {
 make_card <- function(id_prefix, title,
                       p_ctrl_value, p_exp_value,
                       h1_relation, h1_ref,
-                      offset = 0.000001,
+                      offset = 0.0000000001,
                       power_value = NA_real_,
                       mean_bf_h0 = NA_real_,
                       mean_bf_ha = NA_real_,
@@ -520,7 +520,7 @@ ui <- page_sidebar(
           numericInput("set_all_h1_ref", HTML("H<sub>A</sub> ref. (θ<sub>t</sub> − θ<sub>c</sub>)"), value = 0, min = -1, max = 1, step = 0.000001))
       ),
       numericInput("h1_wiggle", HTML("Minimum separation ε between H<sub>A</sub> and H<sub>0</sub>"),
-                   value = 0.000001, min = 0, max = 1, step = 0.000001)
+                   value = 0.0000000001, min = 0, max = 1, step = 0.0000000001)
     ),
 
     conditionalPanel(
@@ -2913,7 +2913,7 @@ server <- function(input, output, session) {
     unblock_trigger()
     if (isolate(render_blocked())) return(NULL)
     n_pred <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
-    wiggle <- safe_num(input$h1_wiggle, 0.000001)
+    wiggle <- safe_num(input$h1_wiggle, 0.0000000001)
     init_column_defaults()
 
     th <- function(lbl, ...) tags$th(style = "padding:4px 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:left; white-space:nowrap;", lbl, ...)
@@ -3126,7 +3126,7 @@ server <- function(input, output, session) {
     unblock_trigger()
     if (isolate(render_blocked())) return(NULL)
     n_pred     <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
-    wiggle     <- safe_num(input$h1_wiggle, 0.000001)
+    wiggle     <- safe_num(input$h1_wiggle, 0.0000000001)
     thr        <- input$bf_threshold %||% 10
     active_tab <- input$main_tabs %||% "hypotheses"
 
@@ -3256,7 +3256,7 @@ server <- function(input, output, session) {
     unblock_trigger()
     if (isolate(render_blocked())) return(NULL)
     n_pred <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
-    wiggle <- safe_num(input$h1_wiggle, 0.000001)
+    wiggle <- safe_num(input$h1_wiggle, 0.0000000001)
     thr    <- input$bf_threshold %||% 10
 
     vols <- vapply(seq_len(n_pred), function(i) {
@@ -3447,7 +3447,7 @@ server <- function(input, output, session) {
   get_effective_hypotheses <- function(c) {
     h1_relation <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
     theta_0     <- stored[[paste0("col_", c, "_h1_ref")]]      %||% 0
-    wiggle      <- safe_num(input$h1_wiggle, 0.000001)
+    wiggle      <- safe_num(input$h1_wiggle, 0.0000000001)
     h0_relation <- if (identical(h1_relation, "≥")) "≤" else "≥"
     h0_ref      <- theta_0   # H₀: θ ≤ θ₀
     h1_ref      <- theta_0 + if (identical(h1_relation, "≥")) wiggle else -wiggle  # H<sub>A</sub>: θ ≥ θ₀+ε
@@ -3679,7 +3679,7 @@ server <- function(input, output, session) {
           if (isolate(render_blocked())) return(NULL)
           init_column_defaults()
 
-          h1_wiggle_val    <- safe_num(isolate(input$h1_wiggle), 0.000001)
+          h1_wiggle_val    <- safe_num(isolate(input$h1_wiggle), 0.0000000001)
           bf_threshold_val <- isolate(input$bf_threshold)
           pa_bf_type_val   <- input$pa_bf_type %||% "ha_vs_ubm"
           results_valid_val <- isolate(results_valid())
@@ -3726,7 +3726,7 @@ server <- function(input, output, session) {
   observe({
     req(input$h1_wiggle)
     if (input$h1_wiggle <= 0) {
-      updateNumericInput(session, "h1_wiggle", value = 0.000001)
+      updateNumericInput(session, "h1_wiggle", value = 0.0000000001)
     }
   })
   
@@ -4721,7 +4721,7 @@ server <- function(input, output, session) {
     log_thr  <- log(nf_k)
     bf_type  <- if (!is.null(input$nf_bf_type)) input$nf_bf_type else "ha_vs_ubm"
     w_tol    <- 10 ^ safe_num(as.numeric(input$w_tol_exp), -6)
-    min_sep  <- safe_num(isolate(input$h1_wiggle), 0.000001)
+    min_sep  <- safe_num(isolate(input$h1_wiggle), 0.0000000001)
 
     # Build column settings from per-prediction inputs (editable in Sample Size tab).
     bf_cols <- lapply(seq_len(pred_idx), function(i) {
@@ -5547,7 +5547,7 @@ server <- function(input, output, session) {
     unblock_trigger()
     if (isolate(render_blocked())) return(NULL)
     n_pred <- safe_num(confirmed_n_cols(), 3L)
-    wiggle <- safe_num(input$h1_wiggle, 0.000001)
+    wiggle <- safe_num(input$h1_wiggle, 0.0000000001)
     quad_g <- input$quad_G %||% "auto"
     sort_by <- input$de_sort_by %||% "pred"
 
