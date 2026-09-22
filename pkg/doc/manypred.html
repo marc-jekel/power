@@ -346,14 +346,15 @@ Regenwetter, Cavagnaro, and Chen (“You May Not Be So Powerless After
 All”) and reproduces each one with <code>manypred</code>. It doubles as
 a tour of the package’s functions.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(manypred)</span></code></pre></div>
-<p>All examples use the manuscript’s running scenario: one-sided
-predictions of the form <span class="math inline">\(H_0: \theta \le
+<p>All examples use one-sided predictions of the form <span class="math inline">\(H_0: \theta \le
 \theta_0\)</span>, <span class="math inline">\(H_A: \theta \gg
 \theta_0\)</span>, with <span class="math inline">\(\theta_0 =
 0.5\)</span> and a true <span class="math inline">\(\theta_A =
-0.6\)</span> (“a small effect”), for the one-group design; and <span class="math inline">\(\theta_c = 0.5\)</span>, <span class="math inline">\(\theta_t = 0.6\)</span> for the two-group
-(treatment-vs-control) design. These are the defaults of every function
-below, so most calls only need <code>n</code> and <code>k</code>.</p>
+0.6\)</span> (“a small effect”), for the one-group design; and <span class="math inline">\(\theta_c
+= 0.5\)</span>, <span class="math inline">\(\theta_t = 0.6\)</span> for
+the two-group (treatment-vs-control) design. These are the defaults of
+every function below, so most calls only need <code>n</code> and
+<code>k</code>.</p>
 <div id="table-1-deteriorating-power-with-multiple-predictions" class="section level2">
 <h2>Table 1: deteriorating power with multiple predictions</h2>
 <p>Conventional power to reject all <code>k</code> Null hypotheses, with
@@ -532,8 +533,8 @@ e.g. Figure 4 at N = 40, k = 30 predictions in the two-group design:</p>
 <span id="cb9-39"><a href="#cb9-39" tabindex="-1"></a><span class="co">#&gt; 8 100 15    0.9958738</span></span>
 <span id="cb9-40"><a href="#cb9-40" tabindex="-1"></a><span class="co">#&gt; 9 100 30    0.9999867</span></span></code></pre></div>
 </div>
-<div id="table-7-taylors-sample-size-for-30-joint-predictions" class="section level2">
-<h2>Table 7: Taylor’s sample size for 30 joint predictions</h2>
+<div id="table-7-sample-size-for-30-joint-predictions" class="section level2">
+<h2>Table 7: sample size for 30 joint predictions</h2>
 <p><code>find_n()</code> searches for the minimum <code>n</code> that
 reaches a target power, both conventionally and for the Bayes factor
 (<code>BF(jH_A vs UBM) &gt; tau</code>, the default
@@ -550,16 +551,18 @@ answer up (<code>adjusted</code>).</p>
 <span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt; 4 30   0.90       bf_ubm  14 0.9042333     420    FALSE 34.42857</span></span>
 <span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt; 5 30   0.95 conventional 527 0.9572498   15810     TRUE 31.00000</span></span>
 <span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt; 6 30   0.95       bf_ubm  17 0.9514681     510    FALSE 31.00000</span></span></code></pre></div>
-<p>The manuscript’s advisor-meeting example asks a different question:
-how many participants guarantee 95% Bayes factor power for <span class="math inline">\(BF(jH_A \text{ vs } jH_0) &gt;
-10\)</span>? That is <code>compare = &quot;h0&quot;</code>:</p>
+<p>A different question: how many participants guarantee 95% Bayes
+factor power for <span class="math inline">\(BF(jH_A \text{ vs } jH_0)
+&gt; 10\)</span>, i.e. comparing the alternative directly against the
+null rather than against the unconstrained baseline model? That is
+<code>compare = &quot;h0&quot;</code>:</p>
 <div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">find_n</span>(<span class="at">target =</span> <span class="fl">0.95</span>, <span class="at">k =</span> <span class="dv">30</span>, <span class="at">compare =</span> <span class="st">&quot;h0&quot;</span>)</span>
 <span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="co">#&gt; &lt;manypred_n&gt; one_group design, alpha = 0.05, tau = 10, epsilon = 1e-10, max n = 5000</span></span>
 <span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="co">#&gt;    k target       method   n     power total_n adjusted  ratio</span></span>
 <span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a><span class="co">#&gt; 1 30   0.95 conventional 527 0.9572498   15810     TRUE 131.75</span></span>
 <span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a><span class="co">#&gt; 2 30   0.95        bf_h0   4 0.9747167     120    FALSE 131.75</span></span></code></pre></div>
 <p>Four participants per prediction (120 in total) comfortably clear
-95%, as Taylor tells the skeptical Charlie.</p>
+95%.</p>
 <p>Note on the conventional-power rows: binomial power is not monotonic
 in <code>n</code> (Kelter &amp; Pawel, 2025), so “the minimum required
 sample size” is ambiguous. <code>find_n()</code> already handles this
@@ -567,14 +570,12 @@ automatically — internally, it is the manuscript’s app’s own
 search-and-stabilize logic, carried over verbatim — and returns the
 first <code>n</code> after which power stays at or above the target for
 the next several sample sizes (421 for 80% power here), matching the
-manuscript’s app and, following a correction, the manuscript’s own Table
-7. The chunk below is not a different or additional method; it just
-unpacks <code>find_n()</code>’s search <em>manually</em>, with
-<code>power_grid()</code>, to show why 421 is correct and not 415 or
-417. An earlier version of Table 7 instead reported the second
-<code>n</code> whose power crosses the target (417 for 80%, at 80.88%
-power) — neither this stability-checked answer nor the very first
-crossing (415, which promptly dips back to 78.0% at n = 416):</p>
+manuscript’s app and the manuscript’s own Table 7. The chunk below is
+not a different or additional method; it just unpacks
+<code>find_n()</code>’s search <em>manually</em>, with
+<code>power_grid()</code>, to show why 421 is correct and not 415 or 417
+— the second and first crossings of the target, respectively, neither of
+which is stable (415 dips back to 78.0% power at n = 416):</p>
 <div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>g7 <span class="ot">&lt;-</span> <span class="fu">power_grid</span>(<span class="at">n =</span> <span class="dv">410</span><span class="sc">:</span><span class="dv">420</span>, <span class="at">k =</span> <span class="dv">30</span>, <span class="at">bf =</span> <span class="cn">FALSE</span>)</span>
 <span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>g7[, <span class="fu">c</span>(<span class="st">&quot;n&quot;</span>, <span class="st">&quot;power&quot;</span>)]                                       <span class="co"># 415 crosses, 416 dips back</span></span>
 <span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="co">#&gt;      n     power</span></span>
@@ -613,15 +614,14 @@ and Bayes-factor designs.</p>
 </div>
 <div id="appendix-d-an-illustrative-data-analysis" class="section level2">
 <h2>Appendix D: an illustrative data analysis</h2>
-<p>Taylor runs the study at N = 17 per prediction, 30 predictions, and
-enters the observed counts into the app’s data-analysis tool.
-<code>analyze_counts()</code> is the scriptable equivalent: it returns
-the component Bayes factor for every prediction and, in the final
-<code>&quot;joint&quot;</code> row, their product.</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>taylor_x <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">13</span>, <span class="dv">11</span>, <span class="dv">12</span>, <span class="dv">10</span>, <span class="dv">14</span>, <span class="dv">11</span>, <span class="dv">13</span>,  <span class="dv">9</span>, <span class="dv">12</span>, <span class="dv">10</span>,</span>
-<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>              <span class="dv">12</span>, <span class="dv">13</span>, <span class="dv">11</span>, <span class="dv">10</span>, <span class="dv">15</span>, <span class="dv">12</span>,  <span class="dv">9</span>, <span class="dv">11</span>, <span class="dv">13</span>, <span class="dv">10</span>,</span>
-<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>               <span class="dv">8</span>,  <span class="dv">8</span>,  <span class="dv">9</span>, <span class="dv">12</span>, <span class="dv">11</span>, <span class="dv">13</span>, <span class="dv">10</span>,  <span class="dv">6</span>,  <span class="dv">5</span>, <span class="dv">12</span>)</span>
-<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="fu">analyze_counts</span>(taylor_x, <span class="at">n =</span> <span class="dv">17</span>)</span>
+<p>A worked example: a study with N = 17 per prediction, 30 predictions,
+and observed counts entered into <code>analyze_counts()</code>, which
+returns the component Bayes factor for every prediction and, in the
+final <code>&quot;joint&quot;</code> row, their product.</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>study_x <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">13</span>, <span class="dv">11</span>, <span class="dv">12</span>, <span class="dv">10</span>, <span class="dv">14</span>, <span class="dv">11</span>, <span class="dv">13</span>,  <span class="dv">9</span>, <span class="dv">12</span>, <span class="dv">10</span>,</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>             <span class="dv">12</span>, <span class="dv">13</span>, <span class="dv">11</span>, <span class="dv">10</span>, <span class="dv">15</span>, <span class="dv">12</span>,  <span class="dv">9</span>, <span class="dv">11</span>, <span class="dv">13</span>, <span class="dv">10</span>,</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>              <span class="dv">8</span>,  <span class="dv">8</span>,  <span class="dv">9</span>, <span class="dv">12</span>, <span class="dv">11</span>, <span class="dv">13</span>, <span class="dv">10</span>,  <span class="dv">6</span>,  <span class="dv">5</span>, <span class="dv">12</span>)</span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="fu">analyze_counts</span>(study_x, <span class="at">n =</span> <span class="dv">17</span>)</span>
 <span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="co">#&gt; &lt;manypred_counts&gt; one_group design, epsilon = 1e-10</span></span>
 <span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a><span class="co">#&gt;    prediction  x  n        bf_h0        bf_ha     bf_ratio</span></span>
 <span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="co">#&gt; 1           1 13 17 3.088379e-02 1.969116e+00 6.375889e+01</span></span>
@@ -659,10 +659,10 @@ the component Bayes factor for every prediction and, in the final
 past the <span class="math inline">\(\tau = 10\)</span> threshold the
 sample size was chosen for. Dividing by the joint <code>bf_h0</code>
 gives <span class="math inline">\(BF(jH_A \text{ vs } jH_0) \approx 1.8
-\times 10^{27}\)</span>, Taylor’s answer to Charlie.</p>
-<p>The manuscript also asks what would happen if a single prediction had
-gone badly: prediction 29 with 0 successes instead of 5.</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>x_bad <span class="ot">&lt;-</span> taylor_x</span>
+\times 10^{27}\)</span>.</p>
+<p>What would happen if a single prediction had gone badly: prediction
+29 with 0 successes instead of 5?</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>x_bad <span class="ot">&lt;-</span> study_x</span>
 <span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>x_bad[<span class="dv">29</span>] <span class="ot">&lt;-</span> <span class="dv">0</span></span>
 <span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>g_bad <span class="ot">&lt;-</span> <span class="fu">analyze_counts</span>(x_bad, <span class="at">n =</span> <span class="dv">17</span>)</span>
 <span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>g_bad[g_bad<span class="sc">$</span>prediction <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;29&quot;</span>, <span class="st">&quot;joint&quot;</span>), ]</span>
@@ -671,8 +671,8 @@ gone badly: prediction 29 with 0 successes instead of 5.</p>
 <span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a><span class="co">#&gt; 29         29  0 17 1.999992e+00 7.629395e-06 3.814712e-06</span></span>
 <span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a><span class="co">#&gt; 31      joint NA NA 1.156313e-23 1.548477e+00 1.339150e+23</span></span></code></pre></div>
 <p>One catastrophically bad prediction (component BF about <span class="math inline">\(7.6 \times 10^{-6}\)</span>) drags the joint Bayes
-factor from about 19,536 down to about 1.5 — evidence that is, as the
-manuscript puts it, “to almost nothing.”</p>
+factor from about 19,536 down to about 1.5 — evidence that amounts to
+almost nothing.</p>
 </div>
 <div id="reporting-a-table" class="section level2">
 <h2>Reporting a table</h2>
