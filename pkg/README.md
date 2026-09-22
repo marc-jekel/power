@@ -22,8 +22,8 @@ computational core used by the companion Shiny apps at
 <https://modeling-for-everyone.space/posts/bf_power/>, extracted so it can be
 called from a script rather than a browser.
 
-> Jekel, M., Regenwetter, M., & Chen, M. (in preparation). *You may not be so
-> powerless after all.*
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in preparation).
+> *You may not be so powerless after all.*
 
 ## Installation
 
@@ -107,11 +107,11 @@ reproduce them.
 If you use this software in your research, please cite the accompanying
 manuscript:
 
-> Jekel, M., Regenwetter, M., & Chen, M. (manuscript in preparation). *You may
-> not be so powerless after all.*
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (manuscript in
+> preparation). *You may not be so powerless after all.*
 
 This work benefited from the help of AI (Claude).
 
 ## License
 
-MIT © Marc Jekel, Michel Regenwetter, Meichai Chen
+MIT © Marc Jekel, Michel Regenwetter, Daniel R. Cavagnaro, Meichai Chen
