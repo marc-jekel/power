@@ -32,6 +32,12 @@ called from a script rather than a browser.
 remotes::install_github("marc-jekel/power", subdir = "pkg")
 ```
 
+The above builds quickly and skips the vignette. To have `vignette("manypred")`
+work in your R session, add `build_vignettes = TRUE` (slower — knits the
+vignette on install, which takes about a minute). Either way, an already
+rendered copy is included in the repo at [`doc/manypred.html`](doc/manypred.html)
+— open it directly, no R required.
+
 ## Designs
 
 Every function takes `design = "one_group"` (default) or `"two_group"`:
