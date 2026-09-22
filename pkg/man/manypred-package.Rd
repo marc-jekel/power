@@ -25,7 +25,7 @@ Useful links:
 Authors:
 \itemize{
   \item Michel Regenwetter (\href{https://orcid.org/0000-0002-5607-9016}{ORCID})
-  \item Daniel R. Cavagnaro
+  \item Daniel R. Cavagnaro (\href{https://orcid.org/0000-0001-5945-1269}{ORCID})
   \item Meichai Chen (\href{https://orcid.org/0000-0001-6435-9109}{ORCID})
 }
 
