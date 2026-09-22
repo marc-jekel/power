@@ -61,14 +61,15 @@ test_that("conventional n is the smallest n whose next 10 sample sizes all reach
   }
 })
 
-test_that("conventional n for Taylor's 30 predictions (pinned; differs from the paper's Table 7)", {
-  # The paper reports 417 / 475 / 523. Those are crossing points of the sawtooth
-  # power curve, not stable answers: power dips below the target again within
-  # the next few sample sizes. The search with the stability check gives:
+test_that("conventional n for Taylor's 30 predictions matches the (corrected) paper's Table 7", {
+  # An earlier version of the manuscript's Table 7 instead reported 417 / 475 /
+  # 523 - the *second* crossing of the sawtooth power curve, not the first and
+  # not a stable one (power dips below the target again within the next few
+  # sample sizes). The paper was corrected to the stability-checked values:
   g <- find_n(target = c(0.8, 0.9, 0.95), k = 30, bf = FALSE)
   expect_equal(g$n, c(421, 482, 527))
   expect_true(all(g$adjusted))
-  # ... and the paper's values are indeed crossings whose power is not stable
+  # ... and the pre-correction values are indeed crossings whose power is not stable
   for (i in 1:3) {
     tg <- c(0.8, 0.9, 0.95)[i]; np <- c(417, 475, 523)[i]
     expect_gte(joint_power(np, 30), tg)
