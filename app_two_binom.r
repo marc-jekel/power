@@ -146,6 +146,11 @@ safe_num <- function(x, default) {
   if (is.null(x) || length(x) != 1L || is.na(x) || !is.finite(x)) default else x
 }
 
+# Visually-hidden <label>, for inputs whose meaning is conveyed sightedly by
+# surrounding table layout (row/column headers) but would otherwise have no
+# accessible name at all for screen reader users.
+sr_label <- function(for_id, text) tags$label(class = "sr-only", `for` = for_id, text)
+
 shift_ref_by_wiggle <- function(ref, relation, offset) {
   if (identical(relation, "≤")) return(clamp11(ref - offset))
   if (identical(relation, "≥")) return(clamp11(ref + offset))
@@ -880,7 +885,7 @@ body {
   font-size: 0.68rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #9aa6b2;
+  color: #64748b;
   font-weight: 700;
   margin-top: 0;
   margin-bottom: 0.22rem;
@@ -919,7 +924,7 @@ body {
 .sidebar-note {
   font-size: 0.71rem;
   line-height: 1.3;
-  color: #9aa6b2;
+  color: #64748b;
   margin-top: 0.2rem;
 }
 .stale-warning {
@@ -1201,7 +1206,7 @@ input[type=number] {
   font-size: 0.65rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: #9aa6b2;
+  color: #64748b;
   font-weight: 700;
   margin-bottom: 0.18rem;
 }
@@ -1349,7 +1354,7 @@ input[type=number] {
   font-size: 0.66rem;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: #9aa6b2;
+  color: #64748b;
   font-weight: 700;
   margin-bottom: 0.52rem;
 }
@@ -1812,7 +1817,26 @@ a.btn.disabled, a.btn[disabled] {
           el.addEventListener('animationend', function() { el.classList.remove('tau-shake'); }, { once: true });
         });
       }
-      
+
+      // Startup: the computing-overlay is shown active by default (see its
+      // HTML below) so it covers the very first paint too; hide it once the
+      // app's first render has fully settled (Shiny goes idle after the
+      // initial reactive flush), so the user never sees a half-built page.
+      (function() {
+        var hidden = false;
+        function hideStartupOverlay() {
+          if (hidden) return;
+          hidden = true;
+          var el = document.getElementById('computing-overlay');
+          if (el) el.classList.remove('active');
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'manypred-app-loaded' }, '*');
+          }
+        }
+        $(document).one('shiny:idle', hideStartupOverlay);
+        setTimeout(hideStartupOverlay, 20000);  // safety net if shiny:idle never fires
+      })();
+
             Shiny.addCustomMessageHandler('update_sim_progress', function(data) {
         var bar = document.getElementById('sim_progress_bar');
         var txt = document.getElementById('sim_status_text');
@@ -1846,6 +1870,23 @@ a.btn.disabled, a.btn[disabled] {
   35%      { transform: translateX(6px); }
   55%      { transform: translateX(-5px); }
   75%      { transform: translateX(4px); }
+}
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 .tau-ghost {
   position: fixed;
@@ -2347,11 +2388,11 @@ var ctx = overlay.getContext('2d');
   ")),
 
 
-  tags$div(id = "computing-overlay",
-    tags$div(class = "computing-card",
-      tags$div(class = "computing-ring"),
-      tags$div(class = "computing-title", id = "computing-title-text", "Computing..."),
-      tags$div(class = "computing-sub",   id = "computing-sub-text",   ""),
+  tags$div(id = "computing-overlay", class = "active",
+    tags$div(class = "computing-card", role = "status", `aria-live` = "polite", `aria-atomic` = "false",
+      tags$div(class = "computing-ring", `aria-hidden` = "true"),
+      tags$div(class = "computing-title", id = "computing-title-text", "Loading app..."),
+      tags$div(class = "computing-sub",   id = "computing-sub-text",   "Please wait while everything renders."),
       tags$div(class = "computing-progress-wrap",
         tags$div(id = "computing-progress-bar", class = "computing-progress-bar", style = "width:0%")
       ),
@@ -2512,7 +2553,7 @@ var ctx = overlay.getContext('2d');
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #9aa6b2;
+  color: #64748b;
   margin-bottom: 0.35rem;
 }
 .de-bf-table {
@@ -2595,7 +2636,7 @@ var ctx = overlay.getContext('2d');
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #9aa6b2;
+  color: #64748b;
   text-align: center;
   padding-bottom: 1px;
 }
@@ -2615,7 +2656,7 @@ var ctx = overlay.getContext('2d');
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #9aa6b2;
+  color: #64748b;
   padding-bottom: 3px;
   padding-left: 2px;
 }
@@ -2946,14 +2987,18 @@ server <- function(input, output, session) {
         tags$td(style = "padding:3px 5px;",
           div(style = "font-size:12px; color:#0f766e; font-family:monospace; white-space:nowrap; margin-bottom:4px;", HTML(ha_full)),
           div(style = "display:flex; gap:4px; align-items:center;",
+            sr_label(paste0("hyp_h1_rel_", i), paste0("H_A relation for prediction ", i)),
             selectInput(paste0("hyp_h1_rel_", i), NULL, choices = c("≤", "≥"), selected = pv$rel_v, width = "65px"),
+            sr_label(paste0("hyp_h1_ref_", i), paste0("H_A reference value for prediction ", i)),
             numericInput(paste0("hyp_h1_ref_", i), NULL, value = pv$ref_v, min = -1, max = 1, step = 0.000001, width = "100px")
           )
         ),
         tags$td(style = "padding:3px 10px; font-size:12px; color:#475569; font-family:monospace; white-space:nowrap;", h0_full),
         tags$td(style = paste0("padding:3px 5px; ", sep_style),
+                sr_label(paste0("hyp_p_exp_", i), paste0("Assumed treatment probability for prediction ", i)),
                 numericInput(paste0("hyp_p_exp_",  i), NULL, value = pe_v, min = 0, max = 1, step = 0.01, width = "80px")),
         tags$td(style = "padding:3px 5px;",
+                sr_label(paste0("hyp_p_ctrl_", i), paste0("Assumed control probability for prediction ", i)),
                 numericInput(paste0("hyp_p_ctrl_", i), NULL, value = pc_v, min = 0, max = 1, step = 0.01, width = "80px")),
         tags$td(style = paste0("padding:3px 10px; font-size:13px; color:#374151; font-weight:600; text-align:right; white-space:nowrap; ", sep_style),
                 max_bf_ha),
@@ -3737,8 +3782,8 @@ server <- function(input, output, session) {
 
   observe({
     v <- input$n_cols
-    if (is.null(v)) return()
-    if (!is.finite(v) || v < 1) { updateNumericInput(session, "n_cols", value = 1); session$sendCustomMessage("shake_input", list(id="n_cols")) }
+    if (is.null(v) || !is.finite(v)) return()  # empty field mid-typing: wait, don't clobber
+    if (v < 1)                  { updateNumericInput(session, "n_cols", value = 1); session$sendCustomMessage("shake_input", list(id="n_cols")) }
     else if (v != round(v))     { updateNumericInput(session, "n_cols", value = max(1L, round(v))); session$sendCustomMessage("shake_input", list(id="n_cols")) }
   }, priority = 1000)
 
@@ -3854,8 +3899,8 @@ server <- function(input, output, session) {
 
   observe({
     v <- input$n_rows
-    if (is.null(v)) return()
-    if (!is.finite(v) || v < 1) { updateNumericInput(session, "n_rows", value = 1); session$sendCustomMessage("shake_input", list(id="n_rows")) }
+    if (is.null(v) || !is.finite(v)) return()  # empty field mid-typing: wait, don't clobber
+    if (v < 1)                  { updateNumericInput(session, "n_rows", value = 1); session$sendCustomMessage("shake_input", list(id="n_rows")) }
     else if (v != round(v))     { updateNumericInput(session, "n_rows", value = max(1L, round(v))); session$sendCustomMessage("shake_input", list(id="n_rows")) }
   }, priority = 1000)
 
@@ -4013,6 +4058,19 @@ server <- function(input, output, session) {
   
   observeEvent(input$simulate_data, {
     req(!isolate(compute_pending()))
+    missing_fields <- c(
+      if (!is.finite(input$n_cols)) "Number of predictions",
+      if (!is.finite(input$n_rows)) "Number of scenarios"
+    )
+    if (length(missing_fields) > 0) {
+      showModal(modalDialog(
+        title = "Missing input",
+        paste0(paste(missing_fields, collapse = " and "), " must be filled in before computing."),
+        footer = tagList(modalButton("OK")),
+        easyClose = TRUE
+      ))
+      req(FALSE)
+    }
     init_column_defaults()
     # Warn if true θ_t − θ_c is on the wrong side of the H<sub>A</sub> boundary
     # Warn if any prediction has a near-zero effect size
@@ -4057,6 +4115,8 @@ server <- function(input, output, session) {
     req(is.finite(input$alpha),        input$alpha > 0)
     req(is.finite(input$bf_threshold), input$bf_threshold > 0)
     req(is.finite(input$h1_wiggle),    input$h1_wiggle > 0)
+    req(is.finite(input$n_cols), input$n_cols >= 1)
+    req(is.finite(input$n_rows), input$n_rows >= 1)
     compute_pending(FALSE)
     init_column_defaults()
     n_rows <- input$n_rows
@@ -5505,12 +5565,16 @@ server <- function(input, output, session) {
           cur_nt  <- stored[[paste0("de_nt_", i)]] %||% isolate(input[[paste0("de_nt_",     i)]]) %||% nt_global
           div(class = "de-pred-row",
             tags$span(class = "de-pred-label", paste0("Pred. ", i)),
+            sr_label(paste0("de_kc_", i), paste0("Observed control-group successes for prediction ", i)),
             numericInput(paste0("de_kc_",     i), NULL, value = cur_kc,
                          min = 0, step = 1, width = "100%"),
+            sr_label(paste0("de_nc_", i), paste0("Number of control-group participants for prediction ", i)),
             numericInput(paste0("de_nc_",     i), NULL, value = cur_nc,
                          min = 1, step = 1, width = "100%"),
+            sr_label(paste0("de_ke_", i), paste0("Observed treatment-group successes for prediction ", i)),
             numericInput(paste0("de_ke_",     i), NULL, value = cur_ke,
                          min = 0, step = 1, width = "100%"),
+            sr_label(paste0("de_nt_", i), paste0("Number of treatment-group participants for prediction ", i)),
             numericInput(paste0("de_nt_",     i), NULL, value = cur_nt,
                          min = 1, step = 1, width = "100%")
           )
