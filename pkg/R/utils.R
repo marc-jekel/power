@@ -28,3 +28,10 @@ clamp11 <- function(x) max(-1, min(1, x))
 # Relation symbols used internally (built at load time so the source stays ASCII).
 .LE <- intToUtf8(0x2264)
 .GE <- intToUtf8(0x2265)
+
+# Combine the powers of the first k tests (independent data per prediction):
+# "all": all tests significant (conjunction) = product of the powers;
+# "any": at least one test significant (disjunction) = 1 - product of the miss probabilities.
+combine_powers <- function(powers, rule = "all") {
+  if (identical(rule, "any")) 1 - prod(1 - powers) else prod(powers)
+}

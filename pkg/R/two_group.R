@@ -217,7 +217,7 @@ compute_row_two_group <- function(p) {
   # Bonferroni: all c_end tests use alpha/c_end (standard Bonferroni for c_end tests).
   single_powers <- vapply(seq_len(n_cols), function(c_end) {
     alpha_eff <- if (isTRUE(p$use_bonferroni)) p$alpha / c_end else p$alpha
-    prod(vapply(seq_len(c_end), function(c) {
+    combine_powers(vapply(seq_len(c_end), function(c) {
       col <- p$cols[[c]]
       alternative_val <- if (identical(col$h1_relation, "\u2265")) "greater" else "less"
       two_group_power_exact(
@@ -226,7 +226,7 @@ compute_row_two_group <- function(p) {
         alpha = alpha_eff, alternative = alternative_val,
         delta = col$h0_ref %||% 0, w_tol = w_tol
       )
-    }, numeric(1)))
+    }, numeric(1)), p$conv_rule)
   }, numeric(1))
 
   summaries <- lapply(seq_len(n_cols), function(c) {
