@@ -3168,7 +3168,7 @@ server <- function(input, output, session) {
           icon("circle-info"),
           HTML(paste0(" <strong>At least one test significant (disjunction).</strong> Every test is another chance to reject the joint null, so the familywise Type I error rate grows with k",
                       if (isTRUE(input$use_bonferroni)) "; Bonferroni (α/k) is ticked to keep it at α (Rubin, 2021)."
-                      else " (1 &minus; (1 &minus; α)<sup>k</sup> without correction).",
+                      else ": without correction it is 1 &minus; (1 &minus; α)<sup>k</sup>.",
                       " Bayes factor results are unchanged: they always refer to all predictions holding jointly.")))
       } else if (isTRUE(input$use_bonferroni)) {
         div(class = "bonferroni-note", style = note_style,
