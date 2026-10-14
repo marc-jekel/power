@@ -3144,11 +3144,20 @@ server <- function(input, output, session) {
       )
     } else NULL
 
-    if (is.null(wrong_side_div) && is.null(tau_div)) return(NULL)
+    # Conventional power is an all-tests-significant (conjunction) test: no alpha correction is needed.
+    bonf_div <- if (isTRUE(input$use_bonferroni) && n_pred > 1 && active_tab %in% c("power_analysis", "sample_size")) {
+      div(class = "bonferroni-note",
+          style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;",
+        icon("circle-info"),
+        HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (Rubin, 2021)."))
+    } else NULL
+
+    if (is.null(wrong_side_div) && is.null(tau_div) && is.null(bonf_div)) return(NULL)
     div(
       div(class = "sidebar-section-title", "Warnings"),
       wrong_side_div,
       tau_div,
+      bonf_div,
       div(class = "sidebar-divider")
     )
   })
