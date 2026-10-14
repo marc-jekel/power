@@ -4551,13 +4551,15 @@ server <- function(input, output, session) {
     # When provided, used instead of mclapply in the parallel branch so Windows socket
     # workers can be used (closures can't be exported to socket workers; par_map bundles
     # pure compute_row_from_params calls instead).
-    nf_search <- function(eval_fn, max_n, n_cores, par_map = NULL) {
+    nf_search <- function(eval_fn, max_n, n_cores, par_map = NULL, scan_first = FALSE) {
       top <- eval_fn(max_n)
       lo <- 1L; hi <- as.integer(max_n)
-      if (is.na(top) || top < target) {
+      top_ok <- !is.na(top) && top >= target
+      if (scan_first || !top_ok) {
         # Power need not be monotone in N: when an assumed effect lies outside H_A it
-        # first rises and then falls again. Before giving up, look for any N that
-        # reaches the target on a coarse log-spaced grid (smallest N first).
+        # first rises and then falls again. So look for the smallest N that reaches the
+        # target on a coarse log-spaced grid first (always when scan_first, otherwise
+        # only if the target is missed at max_n), then bisect from the first hit.
         grid <- unique(as.integer(round(exp(seq(0, log(max_n), length.out = 25L)))))
         grid <- grid[grid < max_n]
         hit  <- NA_integer_
@@ -4565,10 +4567,14 @@ server <- function(input, output, session) {
           v <- eval_fn(g)
           if (!is.na(v) && v >= target) { hit <- g; break }
         }
-        if (is.na(hit)) return(NA_integer_)
-        below <- grid[grid < hit]
-        lo <- if (length(below)) max(below) else 1L
-        hi <- hit
+        if (is.na(hit)) {
+          if (!top_ok) return(NA_integer_)
+          lo <- if (length(grid)) max(grid) else 1L
+        } else {
+          below <- grid[grid < hit]
+          lo <- if (length(below)) max(below) else 1L
+          hi <- hit
+        }
       }
       while (hi - lo > 1L) {
         n_pts <- min(n_cores, hi - lo - 1L)
@@ -4632,6 +4638,32 @@ server <- function(input, output, session) {
       list(n = n, adjusted = adjusted)
     }
 
+    # For an assumed effect outside H_A, support is not monotone in N. Describe the
+    # window of N that reaches the target and the (approximate) maximum.
+    nf_window <- function(eval_fn, n_first, max_n, target) {
+      ns <- unique(as.integer(round(n_first * 1.3^(0:60))))
+      ns <- ns[ns <= max_n]
+      seen <- integer(0); vals <- numeric(0)
+      n_ok_last <- n_first; n_fail <- NA_integer_
+      for (m in ns) {
+        v <- eval_fn(m); seen <- c(seen, m); vals <- c(vals, v)
+        if (!is.na(v) && v >= target) n_ok_last <- m else { n_fail <- m; break }
+      }
+      i  <- which.max(vals)
+      lo <- if (i > 1L) seen[i - 1L] else seen[i]
+      hi <- if (i < length(seen)) seen[i + 1L] else seen[i]
+      cand <- unique(as.integer(round(seq(lo, hi, length.out = min(15L, hi - lo + 1L)))))
+      cv   <- vapply(cand, eval_fn, numeric(1))
+      j    <- which.max(cv)
+      n_upper <- NA_integer_
+      if (!is.na(n_fail)) {
+        a <- n_ok_last; b <- n_fail
+        while (b - a > 1L) { m <- (a + b) %/% 2L; if (isTRUE(eval_fn(m) >= target)) a <- m else b <- m }
+        n_upper <- a
+      }
+      list(n_peak = cand[j], v_peak = cv[j], n_upper = n_upper)
+    }
+
     # Frequentist search first — near-instant (pure pbinom, no BF computation).
     freq_res      <- nf_stabilize(nf_search(eval_freq_only, max_n, 1L), eval_freq_only, max_n, "conventional power")
     n_freq        <- freq_res$n
@@ -4669,9 +4701,10 @@ server <- function(input, output, session) {
     }
 
     bf_upper       <- if (!is.na(n_freq) && isTRUE(bf_eval(n_freq) >= target)) n_freq else max_n
-    bayes_res      <- nf_stabilize(nf_search(bf_eval, bf_upper, nf_cores, bf_par_map), bf_eval, bf_upper, "BF power")
+    bayes_res      <- nf_stabilize(nf_search(bf_eval, bf_upper, nf_cores, bf_par_map, scan_first = outside_ha(pred_idx)), bf_eval, bf_upper, "BF power")
     n_bayes        <- bayes_res$n
     bayes_adjusted <- bayes_res$adjusted
+    bf_window <- if (outside_ha(pred_idx) && !is.na(n_bayes)) nf_window(bf_eval, n_bayes, max_n, target) else NULL
 
     pred_label <- if (pred_idx == 1) "single prediction"
                   else paste0("joint across predictions 1–", pred_idx)
@@ -4788,6 +4821,15 @@ server <- function(input, output, session) {
               " — conventional power analysis requires fewer participants here.")
         }
       ),
+      if (!is.null(bf_window))
+        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+            HTML(paste0(
+              "&#9432; <strong>Not monotone in N.</strong> Because an assumed effect lies outside H<sub>A</sub>, more participants are not always better: ",
+              "they strengthen the correct predictions but also the evidence against the wrong ones. Support reaches the target from N = ", n_bayes,
+              if (!is.na(bf_window$n_upper)) paste0(" up to about N = ", bf_window$n_upper, " per prediction")
+              else paste0(" and stays there up to the largest N checked (", max_n, ")"),
+              "; its maximum is about ", round(bf_window$v_peak * 100, 1), "% at about N = ", bf_window$n_peak, "."
+            ))),
       if (bayes_adjusted || freq_adjusted)
         div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
             HTML(paste0(

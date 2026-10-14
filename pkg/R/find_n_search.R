@@ -12,13 +12,15 @@
 # When provided, used instead of mclapply in the parallel branch so Windows socket
 # workers can be used (closures can't be exported to socket workers; par_map bundles
 # pure compute_row_from_params calls instead).
-nf_search <- function(eval_fn, max_n, n_cores, target, par_map = NULL) {
+nf_search <- function(eval_fn, max_n, n_cores, target, par_map = NULL, scan_first = FALSE) {
   top <- eval_fn(max_n)
   lo <- 1L; hi <- as.integer(max_n)
-  if (is.na(top) || top < target) {
+  top_ok <- !is.na(top) && top >= target
+  if (scan_first || !top_ok) {
     # Power need not be monotone in N: when an assumed effect lies outside H_A it
-    # first rises and then falls again. Before giving up, look for any N that
-    # reaches the target on a coarse log-spaced grid (smallest N first).
+    # first rises and then falls again. So look for the smallest N that reaches the
+    # target on a coarse log-spaced grid first (always when scan_first, otherwise
+    # only if the target is missed at max_n), then bisect from the first hit.
     grid <- unique(as.integer(round(exp(seq(0, log(max_n), length.out = 25L)))))
     grid <- grid[grid < max_n]
     hit  <- NA_integer_
@@ -26,10 +28,14 @@ nf_search <- function(eval_fn, max_n, n_cores, target, par_map = NULL) {
       v <- eval_fn(g)
       if (!is.na(v) && v >= target) { hit <- g; break }
     }
-    if (is.na(hit)) return(NA_integer_)
-    below <- grid[grid < hit]
-    lo <- if (length(below)) max(below) else 1L
-    hi <- hit
+    if (is.na(hit)) {
+      if (!top_ok) return(NA_integer_)
+      lo <- if (length(grid)) max(grid) else 1L
+    } else {
+      below <- grid[grid < hit]
+      lo <- if (length(below)) max(below) else 1L
+      hi <- hit
+    }
   }
   while (hi - lo > 1L) {
     n_pts <- min(n_cores, hi - lo - 1L)

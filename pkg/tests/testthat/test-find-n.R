@@ -16,6 +16,15 @@ test_that("nf_search finds N when power rises and then falls again (not monotone
   expect_true(is.na(nf_search(function(n) 0.1, 50000, 1L, 0.5)))
 })
 
+test_that("scan_first finds the smallest N even if the target is also met at max N", {
+  # power is above the target at the largest N, but there is an earlier window
+  two_windows <- function(n) if ((n >= 40 && n <= 300) || n >= 1000) 0.9 else 0.1
+  expect_equal(nf_search(two_windows, 50000, 1L, 0.5, scan_first = TRUE), 40L)
+  # on a monotone curve it gives the same answer as the plain search
+  step <- function(n) if (n >= 613) 0.9 else 0.1
+  expect_equal(nf_search(step, 5000, 1L, 0.5, scan_first = TRUE), nf_search(step, 5000, 1L, 0.5))
+})
+
 test_that("parallel and serial searches agree", {
   skip_on_os("windows")
   skip_on_cran()
