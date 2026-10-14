@@ -3498,6 +3498,15 @@ server <- function(input, output, session) {
   }
   prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
+  # Explains the zigzag of the power curve under disjunction + Bonferroni (shown below the plots).
+  disjunction_note <- function() {
+    if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
+    div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+        HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a different test: with Bonferroni, k tests use &alpha;/k each. ",
+                    "The exact binomial test has discrete outcomes, so its rejection threshold only changes at certain values of &alpha;/k. ",
+                    "Where the threshold moves up, the power of each single test drops, and so does the curve. The pattern fades with larger N.")))
+  }
+
   # Tell the browser whether the labels should say power or support.
   observe({
     n <- input$n_cols
@@ -4057,6 +4066,7 @@ server <- function(input, output, session) {
               modalDialog(
                 title = NULL,
                 plotlyOutput("power_curve_plot", height = "470px"),
+                disjunction_note(),
                 footer = div(
                   style = "display:flex; justify-content:space-between; align-items:center;",
                   downloadButton("dl_power_curve", "Save plot",
@@ -4487,6 +4497,7 @@ server <- function(input, output, session) {
     showModal(modalDialog(
       title = NULL,
       plotlyOutput("all_power_curves_plot", height = "520px"),
+      disjunction_note(),
       footer = div(
         style = "display:flex; justify-content:space-between; align-items:center;",
         downloadButton("dl_all_curves", "Save plot",
