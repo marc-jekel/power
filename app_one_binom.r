@@ -160,6 +160,13 @@ safe_num <- function(x, default) {
 # Visually-hidden <label>, for inputs whose meaning is conveyed sightedly by
 # surrounding table layout (row/column headers) but would otherwise have no
 # accessible name at all for screen reader users.
+# Header box used at the top of every tab (same look as the result header).
+tab_header <- function(title, subtitle)
+  div(class = "dashboard-shell",
+    div(class = "dashboard-header",
+      div(class = "dashboard-title", title),
+      div(class = "dashboard-subtitle", subtitle)))
+
 sr_label <- function(for_id, text) tags$label(class = "sr-only", `for` = for_id, text)
 
 # Combine the powers of the first k tests (independent data per prediction):
@@ -2311,6 +2318,7 @@ if (window.Shiny) {
     nav_panel(
       title = tagList(icon("list-check"), " Predictions and assumptions"),
       value = "hypotheses",
+      tab_header("Predictions and assumptions: Comparison of one group against a fixed value", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
       div(class = "hyp-tab-shell",
         div(class = "hyp-table-box",
           uiOutput("hypotheses_tab_ui")
@@ -2360,6 +2368,7 @@ if (window.Shiny) {
     nav_panel(
       title = tagList(icon("users"), " Sample size (given power)"),
       value = "sample_size",
+      uiOutput("nf_header"),
       div(class = "power-controls-row2 power-options-line", style = "margin-bottom:8px;",
         actionButton("nf_run", tagList(icon("bolt"), " Compute results"),
                      class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
@@ -2379,6 +2388,7 @@ if (window.Shiny) {
     nav_panel(
       title = tagList(icon("microscope"), " Data analysis"),
       value = "data_analysis",
+      tab_header("Data analysis: Comparison of one group against a fixed value", "Enter the observed data to compute the Bayes factors for each prediction."),
       div(
         class = "de-shell",
         div(
@@ -2992,6 +3002,13 @@ server <- function(input, output, session) {
 
   nf_bf_type_rv <- reactiveVal("ha_vs_ubm")
   observeEvent(input$nf_bf_type, { nf_bf_type_rv(input$nf_bf_type) }, ignoreInit = FALSE)
+
+  output$nf_header <- renderUI({
+    k <- max(1L, safe_num(as.integer(n_cols_d()), 1L))
+    tab_header(
+      paste0(if (outside_ha(k)) "Sample size for support" else "Sample size for power", ": Comparison of one group against a fixed value"),
+      "Finds the number of participants per prediction at which the chosen probability reaches the target. Press Compute results to search.")
+  })
 
   output$nf_criterion_ui <- renderUI({
     unblock_trigger()
@@ -5453,7 +5470,7 @@ server <- function(input, output, session) {
       div(
         class = "dashboard-header",
         div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": Comparison of one group against a fixed value")),
-        div(class = "dashboard-subtitle", "Results are computed from exact binomial probabilities. For joint predictions, the probability of exceeding τ uses a numerical convolution grid (bin size configurable under Advanced). Conventional power uses the exact binomial test. Press Compute results to update.")
+        div(class = "dashboard-subtitle", "Results are computed from exact binomial probabilities. For joint predictions, the probability of exceeding τ uses a numerical convolution grid (bin size configurable under Advanced). The power of the conventional significance test is computed from the exact binomial test. Press Compute results to update.")
       )
     )
   })
