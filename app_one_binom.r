@@ -5274,6 +5274,11 @@ server <- function(input, output, session) {
       heat_cols = colorRampPalette(c("#dc2626","#facc15","#22c55e"))(100)
     )
   }
+  # Long legend names would run off the right edge of the PDF: break them into short lines.
+  wrap_pdf_label <- function(x, width = 30) {
+    vapply(x, function(s) paste(strwrap(s, width), collapse = "\n"), character(1), USE.NAMES = FALSE)
+  }
+
   pdf_open <- function(file, width = 10, height = 6.5) {
     if (isTRUE(capabilities("cairo"))) cairo_pdf(file, width = width, height = height)
     else                                pdf(file, width = width, height = height, useDingbats = FALSE)
@@ -5380,7 +5385,7 @@ server <- function(input, output, session) {
         y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
         legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
                lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-               legend = c(freq_metric_name(n_cols), bf_metric_name(n_cols)),
+               legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_metric_name(n_cols))),
                col = "grey30", yjust = 0)
       }
     }
@@ -5428,7 +5433,7 @@ server <- function(input, output, session) {
              title = "Sample size per prediction")
       legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
              lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-             legend = c(freq_metric_name(n_cols), bf_metric_name(n_cols)),
+             legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_metric_name(n_cols))),
              col = "grey30", yjust = 0)
     }
   )
