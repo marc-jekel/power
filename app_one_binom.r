@@ -2938,12 +2938,12 @@ server <- function(input, output, session) {
     }, logical(1))
     wrong_side_div <- if (any(bad) && active_tab != "data_analysis") {
       div(class = "wrong-side-warning",
-          style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
-        icon("triangle-exclamation"),
-        HTML(paste0(" <strong>True θ<sub>A</sub> outside H<sub>A</sub></strong> (prediction",
+          style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;",
+        icon("circle-info"),
+        HTML(paste0(" <strong>Not a power analysis</strong> (prediction",
                     if (sum(bad) > 1) "s" else "", " ",
                     paste(which(bad), collapse = ", "),
-                    "): assumed true θ<sub>A</sub> is on the H₀ side of the H<sub>A</sub> boundary — power is ill-defined in this situation."))
+                    "): the assumed θ<sub>A</sub> lies outside H<sub>A</sub>, so the results below are not power."))
       )
     } else NULL
 
