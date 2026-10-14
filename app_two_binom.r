@@ -2814,15 +2814,22 @@ compute_row_from_params <- function(p) {
   quad_G  <- if (identical(quad_G_raw, "auto")) NULL else as.integer(quad_G_raw)
 
   # 1) Exact per-prediction distributions over the truncated (kc, ke) grid.
+  # Predictions with identical parameters share one result (computed once).
+  atoms_cache <- new.env(parent = emptyenv())
   atoms <- lapply(seq_len(n_cols), function(c) {
     col <- p$cols[[c]]
-    single_pred_2grp_atoms(
-      n = n_value,
-      p_ctrl = col$p_ctrl, p_exp = col$p_exp,
-      h0_ref = col$h0_ref, h0_relation = col$h0_relation,
-      h1_ref = col$h1_ref, h1_relation = col$h1_relation,
-      w_tol  = w_tol, G = quad_G
-    )
+    key <- paste(c(sprintf("%.17g", c(n_value, col$p_ctrl, col$p_exp, col$h0_ref, col$h1_ref)),
+                   utf8ToInt(col$h0_relation), utf8ToInt(col$h1_relation)), collapse = "|")
+    if (is.null(atoms_cache[[key]])) {
+      atoms_cache[[key]] <- single_pred_2grp_atoms(
+        n = n_value,
+        p_ctrl = col$p_ctrl, p_exp = col$p_exp,
+        h0_ref = col$h0_ref, h0_relation = col$h0_relation,
+        h1_ref = col$h1_ref, h1_relation = col$h1_relation,
+        w_tol  = w_tol, G = quad_G
+      )
+    }
+    atoms_cache[[key]]
   })
 
   valid_atoms <- function(value, w) {
@@ -3575,6 +3582,23 @@ server <- function(input, output, session) {
     updateNumericInput(session, paste0("hyp_h1_ref_", c), value    = stored[[paste0("col_", c, "_h1_ref")]])
   }
   
+  # "Power" is only meaningful if the assumed true effect lies inside H_A for
+  # every prediction. As soon as one prediction's true theta_t - theta_c is on
+  # the H_0 side (same test as the wrong-side warning), the same quantity is
+  # no longer a power but just how much Bayes factor support the data give H_A.
+  bf_metric_name <- function(n_pred) {
+    outside <- vapply(seq_len(max(1L, as.integer(n_pred))), function(c) {
+      p_ctrl <- stored[[paste0("col_", c, "_p_ctrl")]]
+      p_exp  <- stored[[paste0("col_", c, "_p_exp")]]
+      h1_ref <- stored[[paste0("col_", c, "_h1_ref")]]
+      rel    <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
+      if (is.null(p_ctrl) || is.null(p_exp) || is.null(h1_ref)) return(FALSE)
+      true_diff <- p_exp - p_ctrl
+      if (identical(rel, "≥")) true_diff < h1_ref else true_diff > h1_ref
+    }, logical(1))
+    if (any(outside)) "Bayes factor support" else "Bayes factor power"
+  }
+
   sync_all_columns <- function() {
     req(input$n_cols)
     req(is.finite(input$n_cols) && input$n_cols >= 1)
@@ -4192,7 +4216,7 @@ server <- function(input, output, session) {
       s <- row_obj$summaries[[c]]
       if (use_ratio_pa) s$prop_above_threshold_ratio else s$prop_above_threshold
     }, numeric(1))
-    bf_name <- paste0("Bayes factor power (τ = ", fmt(input$bf_threshold), ")")
+    bf_name <- paste0(bf_metric_name(length(x)), " (τ = ", fmt(input$bf_threshold), ")")
 
     plot_ly() |>
       add_trace(
@@ -4582,7 +4606,7 @@ server <- function(input, output, session) {
         add_trace(
           x = x, y = bf_props,
           type = "scatter", mode = "lines+markers",
-          name = "Bayes factor power",
+          name = bf_metric_name(n_cols),
           legendgroup = paste0("scenario_", r),
           line   = list(width = 2.2, color = col_r, dash = "dot", shape = "spline", smoothing = 0.6),
           marker = list(size = 6, color = col_r, symbol = "diamond", line = list(width = 1.5, color = "#ffffff")),
@@ -4966,7 +4990,7 @@ server <- function(input, output, session) {
                   else paste0("joint across predictions 1–", pred_idx)
 
     thr_display <- nf_k
-    bf_joint <- "Bayes factor power"
+    bf_joint <- bf_metric_name(pred_idx)
     label_bayes <- if (bf_type == "ha_vs_h0")
       paste0(bf_joint, " (", if (pred_idx > 1) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)", " > ", thr_display, ")")
     else
@@ -5087,9 +5111,9 @@ server <- function(input, output, session) {
             HTML(paste0(
               "&#9432; ",
               if (bayes_adjusted && freq_adjusted)
-                "The reported N was adjusted for oscillation (BF power &amp; conventional power)"
+                paste0("The reported N was adjusted for oscillation (", sub("Bayes factor", "BF", bf_joint), " &amp; conventional power)")
               else if (bayes_adjusted)
-                "The reported BF power N was adjusted for oscillation"
+                paste0("The reported ", sub("Bayes factor", "BF", bf_joint), " N was adjusted for oscillation")
               else
                 "The reported conventional power N was adjusted for oscillation",
               ": in discrete binomial models, power can zig-zag as N increases, so the first N that meets the target may be followed by a drop, even with larger N. ",
@@ -5180,7 +5204,8 @@ server <- function(input, output, session) {
         paste0("\\cmidrule(lr){", s, "-", s+2, "}")
       }, character(1)), collapse = " ")
 
-      grp_hdr <- paste(rep("BF power & Conv.\\ power & Median BF", n_mil), collapse = " & ")
+      bf_name_tex <- bf_metric_name(n_cols)
+      grp_hdr <- paste(rep(paste0(sub("Bayes factor", "BF", bf_name_tex), " & Conv.\\ power & Median BF"), n_mil), collapse = " & ")
       col_spec <- paste0("cc", paste(rep("ccc", n_mil), collapse=""))
 
       # Build a description of the frequentist null from the stored column params
@@ -5197,7 +5222,7 @@ server <- function(input, output, session) {
       note_txt <- paste0(
         "\\textit{Note.} Each row is one sample-size scenario ($N$ per group). ",
         "Columns show results at 1, approximately half, and all predictions (joint). ",
-        "Bayes factor power = proportion of outcomes with $\\mathrm{BF}(H_A~\\mathrm{vs~UBM}) >", thr, "$. ",
+        bf_name_tex, " = proportion of outcomes with $\\mathrm{BF}(H_A~\\mathrm{vs~UBM}) >", thr, "$. ",
         "Conventional power = probability all tests significant at $H_0$: ", freq_null_lbl, " (two-proportion $z$-test). ",
         "Median BF = median $\\mathrm{BF}(H_A~\\mathrm{vs~UBM})$ weighted by outcome probability. ",
         "$\\alpha = ", alpha, "$."
@@ -5457,7 +5482,7 @@ server <- function(input, output, session) {
         y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
         legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
                lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-               legend = c("Conventional power", "Bayes factor power"),
+               legend = c("Conventional power", bf_metric_name(n_cols)),
                col = "grey30", yjust = 0)
       }
     }
@@ -5508,7 +5533,7 @@ server <- function(input, output, session) {
              title = "Sample size per group\nper prediction")
       legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
              lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-             legend = c("Conventional power", "Bayes factor power"),
+             legend = c("Conventional power", bf_metric_name(n_cols)),
              col = "grey30", yjust = 0)
     }
   )
