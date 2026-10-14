@@ -2281,7 +2281,7 @@ if (window.Shiny) {
         if (n.nodeType === 1 && ((n.matches && n.matches('details.card-details')) || n.querySelector('details.card-details'))) { apply(); return; }
       }
     }
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.documentElement, { childList: true, subtree: true });  // not document.body: this script may run in the head
 })();
 
 // Enlarge the result cards to the full window and back (same cards, all buttons keep working).
@@ -5500,12 +5500,12 @@ server <- function(input, output, session) {
       uiOutput("card_grid_empty_state"),
       div(class = "card-zoom-toolbar",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-open",
-                    `aria-label` = "Show the result cards in fullscreen",
-                    icon("expand"), "Fullscreen")
+                    `aria-label` = "Show the result cards enlarged in the full window",
+                    icon("expand"), "Enlarge cards")
       ),
       div(id = "card-rows-wrap",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-close",
-                    `aria-label` = "Close the fullscreen view", icon("xmark"), "Close"),
+                    `aria-label` = "Close the enlarged view", icon("xmark"), "Close"),
         {
           n_rows <- n_rows_d()
           lapply(seq_len(n_rows), function(r)
