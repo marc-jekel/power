@@ -3177,13 +3177,13 @@ server <- function(input, output, session) {
         div(class = "bonferroni-note", style = note_style,
           icon("circle-info"),
           HTML(paste0(" <strong>At least one test significant (disjunction).</strong> Every test is another chance to reject the joint null, so the familywise Type I error rate grows with k",
-                      if (isTRUE(input$use_bonferroni)) "; Bonferroni (α/k) is ticked to keep it at α (Rubin, 2021)."
+                      if (isTRUE(input$use_bonferroni)) "; Bonferroni (α/k) is ticked to keep it at α (<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)."
                       else ": without correction it is 1 &minus; (1 &minus; α)<sup>k</sup>.",
                       " Bayes factor results are unchanged: they always refer to all predictions holding jointly.")))
       } else if (isTRUE(input$use_bonferroni)) {
         div(class = "bonferroni-note", style = note_style,
           icon("circle-info"),
-          HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (Rubin, 2021)."))
+          HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)."))
       } else NULL
     } else NULL
 
