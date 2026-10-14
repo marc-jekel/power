@@ -8,6 +8,14 @@ test_that("nf_search finds the smallest n on a monotone curve", {
   expect_true(is.na(nf_search(function(n) NA_real_, 50, 1L, 0.5)))
 })
 
+test_that("nf_search finds N when power rises and then falls again (not monotone in N)", {
+  # e.g. an assumed effect outside H_A: support reaches the target at moderate N
+  # but is back near zero at the largest N that is checked first
+  hump <- function(n) if (n >= 40 && n <= 300) 0.9 else 0.1
+  expect_equal(nf_search(hump, 50000, 1L, 0.5), 40L)
+  expect_true(is.na(nf_search(function(n) 0.1, 50000, 1L, 0.5)))
+})
+
 test_that("parallel and serial searches agree", {
   skip_on_os("windows")
   skip_on_cran()
