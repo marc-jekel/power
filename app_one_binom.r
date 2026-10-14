@@ -162,6 +162,13 @@ safe_num <- function(x, default) {
 # accessible name at all for screen reader users.
 sr_label <- function(for_id, text) tags$label(class = "sr-only", `for` = for_id, text)
 
+# Combine the powers of the first k tests (independent data per prediction):
+# "all": all tests significant (conjunction) = product of the powers;
+# "any": at least one test significant (disjunction) = 1 - product of the miss probabilities.
+combine_powers <- function(powers, rule = "all") {
+  if (identical(rule, "any")) 1 - prod(1 - powers) else prod(powers)
+}
+
 shift_ref_by_wiggle <- function(ref, relation, offset) {
   if (identical(relation, "≤")) return(clamp01(ref - offset))
   if (identical(relation, "≥")) return(clamp01(ref + offset))
@@ -514,6 +521,12 @@ ui <- page_sidebar(
           numericInput("alpha", "Type I error rate (α)", value = 0.05, min = 0.000001, max = 1, step = 0.001)
         )
       ),
+      radioButtons("conv_rule", "Conventional test:",
+        choiceNames  = list(
+          tags$span("All tests significant (conjunction)", style = "font-size:13px;"),
+          tags$span("At least one test significant (disjunction)", style = "font-size:13px;")
+        ),
+        choiceValues = list("all", "any"), selected = "all"),
       checkboxInput("use_bonferroni", "Bonferroni correction", value = FALSE),
       uiOutput("nf_ha_vol_ui"),
 
@@ -2736,7 +2749,7 @@ compute_row_from_params <- function(p) {
   # Bonferroni: all c_end tests use alpha/c_end (standard Bonferroni for c_end tests).
   power_values <- vapply(seq_len(n_cols), function(c_end) {
     alpha_eff <- if (isTRUE(p$use_bonferroni)) p$alpha / c_end else p$alpha
-    prod(vapply(seq_len(c_end), function(c) {
+    combine_powers(vapply(seq_len(c_end), function(c) {
       col <- p$cols[[c]]
       alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
       exact_binom_power(
@@ -2746,7 +2759,7 @@ compute_row_from_params <- function(p) {
         alpha = alpha_eff,
         alternative = alternative_val
       )
-    }, numeric(1)))
+    }, numeric(1)), p$conv_rule)
   }, numeric(1))
 
   summaries <- lapply(seq_len(n_cols), function(c) {
@@ -2791,6 +2804,7 @@ compute_row_from_params <- function(p) {
 
 # Functions that must be exported to PSOCK workers on Windows.
 .worker_fns <- c(
+  "combine_powers",
   "compute_row_from_params", "single_pred_bf_atoms", "bf_conv_cumulative",
   "fft_convolve", "conv_prop_above", "conv_weighted_median", "conv_sample",
   "conv_values", "atom_mean", "safe_num", "clamp01", "bf_binom_analytic_one",
@@ -3144,12 +3158,23 @@ server <- function(input, output, session) {
       )
     } else NULL
 
-    # Conventional power is an all-tests-significant (conjunction) test: no alpha correction is needed.
-    bonf_div <- if (isTRUE(input$use_bonferroni) && n_pred > 1 && active_tab %in% c("power_analysis", "sample_size")) {
-      div(class = "bonferroni-note",
-          style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;",
-        icon("circle-info"),
-        HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (Rubin, 2021)."))
+    # Conventional test rule: all tests significant (conjunction) needs no alpha correction;
+    # at least one test significant (disjunction) does (familywise error rate).
+    rule_any <- identical(input$conv_rule, "any")
+    note_style <- "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;"
+    bonf_div <- if (n_pred > 1 && active_tab %in% c("power_analysis", "sample_size")) {
+      if (rule_any) {
+        div(class = "bonferroni-note", style = note_style,
+          icon("circle-info"),
+          HTML(paste0(" <strong>At least one test significant (disjunction).</strong> Every test is another chance to reject the joint null, so the familywise Type I error rate grows with k",
+                      if (isTRUE(input$use_bonferroni)) "; Bonferroni (α/k) is ticked to keep it at α (Rubin, 2021)."
+                      else " (1 &minus; (1 &minus; α)<sup>k</sup> without correction).",
+                      " Bayes factor results are unchanged: they always refer to all predictions holding jointly.")))
+      } else if (isTRUE(input$use_bonferroni)) {
+        div(class = "bonferroni-note", style = note_style,
+          icon("circle-info"),
+          HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (Rubin, 2021)."))
+      } else NULL
     } else NULL
 
     if (is.null(wrong_side_div) && is.null(tau_div) && is.null(bonf_div)) return(NULL)
@@ -3373,7 +3398,7 @@ server <- function(input, output, session) {
         )
       }, numeric(1))
 
-      prod(single_powers)
+      combine_powers(single_powers, input$conv_rule)
     }, numeric(1))
   }
 
@@ -3402,6 +3427,7 @@ server <- function(input, output, session) {
       conv_h        = as.numeric(input$conv_h),
       alpha         = as.numeric(input$alpha),
       use_bonferroni = isTRUE(input$use_bonferroni),
+      conv_rule     = input$conv_rule %||% "all",
       cols          = cols
     )
   }
@@ -3451,11 +3477,25 @@ server <- function(input, output, session) {
   # otherwise a neutral description (flag_n: how many predictions decide the switch).
   # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
   freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE) {
-    if (!outside_ha(flag_n)) return("Conventional power")
+    rule_any <- identical(input$conv_rule, "any")
+    if (!outside_ha(flag_n)) {
+      if (!rule_any || n_pred <= 1) return("Conventional power")
+      return(if (upto) paste0("Power: at least one of first ", n_pred, " tests significant")
+             else "Power: at least one test significant")
+    }
     if (n_pred <= 1) return("Probability test significant")
-    if (upto) paste0("Probability first ", n_pred, " tests all significant") else "Probability first k tests all significant"
+    if (rule_any) {
+      if (upto) paste0("Probability at least one of first ", n_pred, " tests significant")
+      else "Probability at least one of first k tests significant"
+    } else {
+      if (upto) paste0("Probability first ", n_pred, " tests all significant")
+      else "Probability first k tests all significant"
+    }
   }
-  freq_full_name   <- function(n_pred, upto = FALSE) if (outside_ha(n_pred)) freq_metric_name(n_pred, upto = upto) else "Conventional power (all tests significant)"
+  freq_full_name   <- function(n_pred, upto = FALSE) {
+    if (outside_ha(n_pred)) return(freq_metric_name(n_pred, upto = upto))
+    if (identical(input$conv_rule, "any")) "Power (at least one test significant)" else "Conventional power (all tests significant)"
+  }
   prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
   # Tell the browser whether the labels should say power or support.
@@ -3641,9 +3681,18 @@ server <- function(input, output, session) {
     if (!is.null(dim_state$last_rows)) invalidate_results()
   }, ignoreInit = TRUE)
 
-  observeEvent(input$use_bonferroni, {
+  observeEvent(list(input$use_bonferroni, input$conv_rule), {
     if (!is.null(dim_state$last_rows)) invalidate_results()
   }, ignoreInit = TRUE)
+
+  # Switching the conventional test rule: disjunction needs a familywise correction, so Bonferroni is
+  # ticked automatically (and unticked again for the conjunction). Skipped while a session is restored.
+  skip_rule_tick <- reactiveVal(FALSE)
+  observeEvent(input$conv_rule, {
+    if (isolate(skip_rule_tick())) { skip_rule_tick(FALSE); return() }
+    updateCheckboxInput(session, "use_bonferroni", value = identical(input$conv_rule, "any"))
+  }, ignoreInit = TRUE)
+
 
   observeEvent(input$h1_wiggle, {
     if (!is.null(dim_state$last_rows)) invalidate_results()
@@ -4632,14 +4681,14 @@ server <- function(input, output, session) {
     # Lightweight frequentist evaluation — only pbinom calls, no BF computation
     eval_freq_only <- function(n) {
       tryCatch(
-        prod(vapply(seq_len(pred_idx), function(c) {
+        combine_powers(vapply(seq_len(pred_idx), function(c) {
           col <- bf_cols[[c]]
           alternative_val <- if (identical(col$h1_relation, "≥")) "greater" else "less"
           exact_binom_power(
             n = n, p_true = col$p_true, p0 = col$h0_ref,
             alpha = col$alpha_eff, alternative = alternative_val
           )
-        }, numeric(1))),
+        }, numeric(1)), isolate(input$conv_rule) %||% "all"),
         error = function(e) NA_real_
       )
     }
@@ -5750,6 +5799,7 @@ server <- function(input, output, session) {
         bf_threshold        = input$bf_threshold,
         h1_wiggle           = input$h1_wiggle,
         use_bonferroni      = input$use_bonferroni,
+        conv_rule           = input$conv_rule,
         use_parallel        = input$use_parallel,
         pa_bf_type          = input$pa_bf_type,
         nf_bf_type          = input$nf_bf_type,
@@ -5813,6 +5863,10 @@ server <- function(input, output, session) {
     if (!is.null(inp$bf_threshold))        updateNumericInput(session,  "bf_threshold",        value    = inp$bf_threshold)
     if (!is.null(inp$h1_wiggle))           updateNumericInput(session,  "h1_wiggle",           value    = inp$h1_wiggle)
     if (!is.null(inp$use_bonferroni))      updateCheckboxInput(session, "use_bonferroni",      value    = inp$use_bonferroni)
+    if (!is.null(inp$conv_rule)) {
+      if (!identical(inp$conv_rule, isolate(input$conv_rule))) skip_rule_tick(TRUE)
+      updateRadioButtons(session, "conv_rule", selected = inp$conv_rule)
+    }
     if (!is.null(inp$use_parallel))        updateCheckboxInput(session, "use_parallel",        value    = inp$use_parallel)
     if (!is.null(inp$pa_bf_type))          { pa_bf_type_rv(inp$pa_bf_type); updateRadioButtons(session, "pa_bf_type", selected = inp$pa_bf_type) }
     if (!is.null(inp$nf_bf_type))          { nf_bf_type_rv(inp$nf_bf_type); updateRadioButtons(session, "nf_bf_type", selected = inp$nf_bf_type) }
