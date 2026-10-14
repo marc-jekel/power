@@ -87,16 +87,23 @@ compute_row_one_group <- function(p) {
   n_draw  <- p$n_draw
 
   # 1) Exact per-prediction atom distributions over all binomial outcomes.
+  # Predictions with identical parameters share one result (computed once).
+  atoms_cache <- new.env(parent = emptyenv())
   atoms <- lapply(seq_len(n_cols), function(c) {
     col <- p$cols[[c]]
-    single_pred_bf_atoms(
-      n = n_value,
-      p_true      = col$p_true,
-      h0_ref      = col$h0_ref,
-      h0_relation = col$h0_relation,
-      h1_ref      = col$h1_ref,
-      h1_relation = col$h1_relation
-    )
+    key <- paste(c(sprintf("%.17g", c(n_value, col$p_true, col$h0_ref, col$h1_ref)),
+                   utf8ToInt(col$h0_relation), utf8ToInt(col$h1_relation)), collapse = "|")
+    if (is.null(atoms_cache[[key]])) {
+      atoms_cache[[key]] <- single_pred_bf_atoms(
+        n = n_value,
+        p_true      = col$p_true,
+        h0_ref      = col$h0_ref,
+        h0_relation = col$h0_relation,
+        h1_ref      = col$h1_ref,
+        h1_relation = col$h1_relation
+      )
+    }
+    atoms_cache[[key]]
   })
 
   valid_atoms <- function(value, w) {

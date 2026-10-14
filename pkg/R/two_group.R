@@ -157,15 +157,22 @@ compute_row_two_group <- function(p) {
   quad_G  <- if (identical(quad_G_raw, "auto")) NULL else as.integer(quad_G_raw)
 
   # 1) Exact per-prediction distributions over the truncated (kc, ke) grid.
+  # Predictions with identical parameters share one result (computed once).
+  atoms_cache <- new.env(parent = emptyenv())
   atoms <- lapply(seq_len(n_cols), function(c) {
     col <- p$cols[[c]]
-    single_pred_2grp_atoms(
-      n = n_value,
-      p_ctrl = col$p_ctrl, p_exp = col$p_exp,
-      h0_ref = col$h0_ref, h0_relation = col$h0_relation,
-      h1_ref = col$h1_ref, h1_relation = col$h1_relation,
-      w_tol  = w_tol, G = quad_G
-    )
+    key <- paste(c(sprintf("%.17g", c(n_value, col$p_ctrl, col$p_exp, col$h0_ref, col$h1_ref)),
+                   utf8ToInt(col$h0_relation), utf8ToInt(col$h1_relation)), collapse = "|")
+    if (is.null(atoms_cache[[key]])) {
+      atoms_cache[[key]] <- single_pred_2grp_atoms(
+        n = n_value,
+        p_ctrl = col$p_ctrl, p_exp = col$p_exp,
+        h0_ref = col$h0_ref, h0_relation = col$h0_relation,
+        h1_ref = col$h1_ref, h1_relation = col$h1_relation,
+        w_tol  = w_tol, G = quad_G
+      )
+    }
+    atoms_cache[[key]]
   })
 
   valid_atoms <- function(value, w) {
