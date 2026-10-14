@@ -1965,10 +1965,22 @@ a.btn.disabled, a.btn[disabled] {
 .card-details > summary { cursor: pointer; }
 .card-details:not([open]) > summary { margin-bottom: 0; }
 .card-zoom-toolbar { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
+.card-zoom-open { display: inline-flex; align-items: center; gap: 6px; }
 .card-zoom-close { display: none; }
 /* z-index below Bootstrap modals (1055) so the outcome/boxplot modals open above the enlarged cards */
-#card-rows-wrap.zoomed { position: fixed; inset: 0; z-index: 1040; background: #f8fafc; overflow: auto; padding: 56px 24px 24px; }
-#card-rows-wrap.zoomed .card-zoom-close { display: inline-flex; position: fixed; top: 12px; right: 20px; z-index: 1041; }
+#card-rows-wrap.zoomed { position: fixed; inset: 0; z-index: 1040; background: #f8fafc; overflow: auto; padding: 64px 24px 24px; }
+#card-rows-wrap.zoomed .card-zoom-close {
+  display: inline-flex; align-items: center; gap: 8px;
+  position: fixed; top: 14px; right: 24px; z-index: 1041;
+  background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px;
+  padding: 6px 16px; font-size: 0.85rem; font-weight: 600; line-height: 1.2;
+  box-shadow: 0 4px 14px rgba(15,23,42,0.18);
+}
+#card-rows-wrap.zoomed .card-zoom-close:hover { background: #f1f5f9; border-color: #94a3b8; }
+#card-rows-wrap.zoomed .card-zoom-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0f766e, 0 4px 14px rgba(15,23,42,0.18);
+}
 .sr-only {
   position: absolute;
   width: 1px; height: 1px;
@@ -3805,11 +3817,11 @@ server <- function(input, output, session) {
       div(class = "card-zoom-toolbar",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-open",
                     `aria-label` = "Enlarge the result cards to the full window",
-                    icon("expand"), " Zoom cards")
+                    icon("expand"), "Zoom cards")
       ),
       div(id = "card-rows-wrap",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-close",
-                    `aria-label` = "Close the enlarged view", icon("xmark"), " Close"),
+                    `aria-label` = "Close the enlarged view", icon("xmark"), "Close"),
         {
           n_rows <- n_rows_d()
           lapply(seq_len(n_rows), function(r)
