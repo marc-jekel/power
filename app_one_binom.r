@@ -4787,7 +4787,7 @@ server <- function(input, output, session) {
           tags$thead(
             tags$tr(style = "border-bottom:2px solid #e5e7eb;",
               tags$th(style = "text-align:left; padding:6px 8px;", "Method"),
-              tags$th(style = "text-align:left; padding:6px 8px;", "Min N (per prediction)"),
+              tags$th(style = "text-align:left; padding:6px 8px;", if (outside_ha(pred_idx)) "First N (per prediction)" else "Min N (per prediction)"),
               tags$th(style = "text-align:left; padding:6px 8px;", if (outside_ha(pred_idx)) "Actual support" else "Actual power"),
               tags$th(style = "text-align:left; padding:6px 8px;", "Total participants")
             )
@@ -4824,11 +4824,12 @@ server <- function(input, output, session) {
       if (!is.null(bf_window))
         div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
             HTML(paste0(
-              "&#9432; <strong>Not monotone in N.</strong> Because an assumed effect lies outside H<sub>A</sub>, more participants are not always better: ",
-              "they strengthen the correct predictions but also the evidence against the wrong ones. Support reaches the target from N = ", n_bayes,
+              "&#9432; <strong>Caution: not a sample-size recommendation.</strong> An assumed effect lies outside H<sub>A</sub>, so at least one prediction is false in this scenario. ",
+              "The joint Bayes factor can still favour jH<sub>A</sub> over the UBM at moderate N, because the correct predictions raise the product faster than the wrong one lowers it. This holds from N = ", n_bayes,
               if (!is.na(bf_window$n_upper)) paste0(" up to about N = ", bf_window$n_upper, " per prediction")
-              else paste0(" and stays there up to the largest N checked (", max_n, ")"),
-              "; its maximum is about ", round(bf_window$v_peak * 100, 1), "% at about N = ", bf_window$n_peak, "."
+              else paste0(" up to the largest N checked (", max_n, ")"),
+              " (maximum about ", round(bf_window$v_peak * 100, 1), "% at about N = ", bf_window$n_peak, ") and reverses for larger N. ",
+              "A high joint Bayes factor does not show that every prediction is correct; check the single-prediction Bayes factors."
             ))),
       if (bayes_adjusted || freq_adjusted)
         div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
