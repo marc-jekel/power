@@ -3196,7 +3196,7 @@ server <- function(input, output, session) {
       rel    <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
       if (is.null(p_ctrl) || is.null(p_exp) || is.null(h1_ref)) return(FALSE)
       true_diff <- p_exp - p_ctrl
-      if (identical(rel, "≥")) true_diff < h1_ref else true_diff > h1_ref
+      if (identical(rel, "≥")) true_diff <= h1_ref + 1e-9 else true_diff >= h1_ref - 1e-9
     }, logical(1))
     wrong_side_div <- if (any(bad) && active_tab != "data_analysis") {
       div(class = "wrong-side-warning",
@@ -3595,7 +3595,7 @@ server <- function(input, output, session) {
       rel    <- stored[[paste0("col_", c, "_h1_relation")]] %||% "≥"
       if (is.null(p_ctrl) || is.null(p_exp) || is.null(h1_ref)) return(FALSE)
       true_diff <- p_exp - p_ctrl
-      if (identical(rel, "≥")) true_diff < h1_ref else true_diff > h1_ref
+      if (identical(rel, "≥")) true_diff <= h1_ref + 1e-9 else true_diff >= h1_ref - 1e-9
     }, logical(1))
     any(outside)
   }
