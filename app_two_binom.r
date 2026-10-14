@@ -1697,6 +1697,8 @@ input[type=number] {
 .power-options-line .shiny-input-container { display: flex; align-items: center; flex-wrap: wrap; }
 .power-options-line .shiny-options-group { display: flex; gap: 12px; }
 .power-options-line .radio-inline, .power-options-line .form-check-inline { margin: 0 !important; }
+.power-options-line .shiny-input-container > label.control-label { white-space: nowrap; }
+.power-options-line #nf_target, .power-options-line #nf_max_n { width: 80px; }
 .pa-k-note { color: #6b7280; font-size: 13px; white-space: nowrap; }
 .scenarios-inline {
   display: flex;
@@ -2554,21 +2556,19 @@ var ctx = overlay.getContext('2d');
     nav_panel(
       title = tagList(icon("users"), " Sample size (given power)"),
       value = "sample_size",
-      div(style = "display:flex; align-items:center; gap:10px; margin-bottom:6px;",
+      div(class = "power-controls-row2 power-options-line", style = "margin-bottom:8px;",
         actionButton("nf_run", tagList(icon("bolt"), " Compute results"),
                      class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
         shinyjs::hidden(div(id = "nf_stale_warning",
           style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#b45309; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
-          icon("triangle-exclamation"), "Outdated — recompute"))
+          icon("triangle-exclamation"), "Outdated — recompute")),
+        tags$div(class = "btn-sep"),
+        numericInput("nf_target", "Target power",    value = 0.8,  min = 0.01, max = 0.9999, step = 0.01, width = "auto"),
+        numericInput("nf_max_n",  "Max N to search", value = 5000, min = 10,   step = 10,    width = "auto"),
+        tags$div(class = "btn-sep"),
+        uiOutput("nf_criterion_ui", inline = TRUE)
       ),
       div(style = "max-width:860px;",
-        div(style = "display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px;",
-          numericInput("nf_target", "Target power", value = 0.8, min = 0.01, max = 0.9999, step = 0.01, width = "130px"),
-          numericInput("nf_max_n",  "Max N to search", value = 5000, min = 10, step = 10, width = "130px")
-        ),
-        div(style = "margin-top:10px;",
-          uiOutput("nf_criterion_ui")
-        ),
         uiOutput("nf_result")
       )
     ),
@@ -3820,22 +3820,7 @@ server <- function(input, output, session) {
       div(
         class = "dashboard-header",
         div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": Comparisons between two groups")),
-        div(class = "dashboard-subtitle", "Results involve several numerical approximations: quadrature for BF integrals, pruning of negligible-probability outcomes, and a convolution grid for joint distributions (all configurable under Advanced). Conventional power uses a normal approximation. Press Compute results to update."),
-        div(
-          class = "summary-strip",
-          div(class = "summary-pill",
-              div(class = "summary-pill-label", "Predictions"),
-              div(class = "summary-pill-value", n_cols_d())),
-          div(class = "summary-pill",
-              div(class = "summary-pill-label", "Scenarios"),
-              div(class = "summary-pill-value", n_rows_d())),
-          div(class = "summary-pill",
-              div(class = "summary-pill-label", HTML("BF THRESHOLD <span style='text-transform:none;'>τ</span>")),
-              div(class = "summary-pill-value", fmt(input$bf_threshold))),
-          div(class = "summary-pill",
-              div(class = "summary-pill-label", "Bonferroni"),
-              div(class = "summary-pill-value", if (isTRUE(input$use_bonferroni)) "On" else "Off"))
-        )
+        div(class = "dashboard-subtitle", "Results involve several numerical approximations: quadrature for BF integrals, pruning of negligible-probability outcomes, and a convolution grid for joint distributions (all configurable under Advanced). Conventional power uses a normal approximation. Press Compute results to update.")
       )
     )
   })
