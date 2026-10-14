@@ -4553,8 +4553,23 @@ server <- function(input, output, session) {
     # pure compute_row_from_params calls instead).
     nf_search <- function(eval_fn, max_n, n_cores, par_map = NULL) {
       top <- eval_fn(max_n)
-      if (is.na(top) || top < target) return(NA_integer_)
       lo <- 1L; hi <- as.integer(max_n)
+      if (is.na(top) || top < target) {
+        # Power need not be monotone in N: when an assumed effect lies outside H_A it
+        # first rises and then falls again. Before giving up, look for any N that
+        # reaches the target on a coarse log-spaced grid (smallest N first).
+        grid <- unique(as.integer(round(exp(seq(0, log(max_n), length.out = 25L)))))
+        grid <- grid[grid < max_n]
+        hit  <- NA_integer_
+        for (g in grid) {
+          v <- eval_fn(g)
+          if (!is.na(v) && v >= target) { hit <- g; break }
+        }
+        if (is.na(hit)) return(NA_integer_)
+        below <- grid[grid < hit]
+        lo <- if (length(below)) max(below) else 1L
+        hi <- hit
+      }
       while (hi - lo > 1L) {
         n_pts <- min(n_cores, hi - lo - 1L)
         pts   <- unique(as.integer(round(
