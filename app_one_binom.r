@@ -2356,11 +2356,6 @@ if (window.Shiny) {
             numericInput("n_rows", NULL, value = 1, min = 1, max = 30, width = "55px"),
             tags$span("scenarios")
           ),
-          tags$div(class = "btn-sep"),
-          div(class = "scenarios-inline",
-            numericInput("n_cols_pa", NULL, value = 3, min = 1, max = 30, width = "55px"),
-            tags$span("predictions")
-          )
         )
       ),
       uiOutput("card_grid")
@@ -2379,12 +2374,7 @@ if (window.Shiny) {
         numericInput("nf_target", "Target power",    value = 0.8,  min = 0.01, max = 0.9999, step = 0.01, width = "auto"),
         numericInput("nf_max_n",  "Max N to search", value = 5000, min = 10,   step = 10,    width = "auto"),
         tags$div(class = "btn-sep"),
-        uiOutput("nf_criterion_ui", inline = TRUE),
-        tags$div(class = "btn-sep"),
-        div(class = "scenarios-inline",
-          numericInput("n_cols_ss", NULL, value = 3, min = 1, max = 30, width = "55px"),
-          tags$span("predictions")
-        )
+        uiOutput("nf_criterion_ui", inline = TRUE)
       ),
       div(style = "max-width:860px;",
         uiOutput("nf_result")
@@ -3035,20 +3025,6 @@ server <- function(input, output, session) {
   pa_bf_type_rv <- reactiveVal("ha_vs_ubm")
   observeEvent(input$pa_bf_type, { pa_bf_type_rv(input$pa_bf_type) }, ignoreInit = FALSE)
 
-  # The prediction count next to the scenarios is a second handle on the sidebar field; keep both equal.
-  for (id_inline in c("n_cols_pa", "n_cols_ss")) local({
-    id <- id_inline
-    observeEvent(input[[id]], {
-      v <- input[[id]]
-      if (!is.null(v) && !is.na(v) && !identical(as.numeric(v), as.numeric(input$n_cols %||% NA)))
-        updateNumericInput(session, "n_cols", value = v)
-    }, ignoreInit = TRUE)
-    observeEvent(input$n_cols, {
-      v <- input$n_cols
-      if (!is.null(v) && !is.na(v) && !identical(as.numeric(v), as.numeric(input[[id]] %||% NA)))
-        updateNumericInput(session, id, value = v)
-    }, ignoreInit = TRUE)
-  })
 
   output$pa_criterion_ui <- renderUI({
     unblock_trigger()
