@@ -3320,11 +3320,13 @@ server <- function(input, output, session) {
   bf_metric_name   <- function(n_pred) if (outside_ha(n_pred)) "Bayes factor support" else "Bayes factor power"
   # Name of the frequentist number: Conventional power while every theta is inside H_A,
   # otherwise a neutral description (flag_n: how many predictions decide the switch).
-  freq_metric_name <- function(n_pred, flag_n = n_pred) {
+  # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
+  freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE) {
     if (!outside_ha(flag_n)) return("Conventional power")
-    if (n_pred > 1) "Probability all tests significant" else "Probability test significant"
+    if (n_pred <= 1) return("Probability test significant")
+    if (upto) paste0("Probability first ", n_pred, " tests all significant") else "Probability first k tests all significant"
   }
-  freq_full_name   <- function(n_pred) if (outside_ha(n_pred)) freq_metric_name(n_pred) else "Conventional power (all tests significant)"
+  freq_full_name   <- function(n_pred, upto = FALSE) if (outside_ha(n_pred)) freq_metric_name(n_pred, upto = upto) else "Conventional power (all tests significant)"
   prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
   sync_all_columns <- function() {
@@ -4642,7 +4644,7 @@ server <- function(input, output, session) {
     label_freq  <- {
       h0_ref_val <- bf_cols[[1]]$h0_ref
       h0_rel_val <- bf_cols[[1]]$h0_relation
-      if (pred_idx > 1) freq_full_name(pred_idx) else freq_metric_name(pred_idx)
+      if (pred_idx > 1) freq_full_name(pred_idx, upto = TRUE) else freq_metric_name(pred_idx)
     }
 
     make_row <- function(label, n_val, power_val, total_participants, accent_col) {
@@ -5335,7 +5337,7 @@ server <- function(input, output, session) {
               h1_boundary  = stored[[paste0("col_", c, "_h1_ref")]],
               offset       = h1_wiggle_val,
               power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
-              freq_label   = freq_metric_name(c, n_cols),
+              freq_label   = freq_metric_name(c, n_cols, upto = TRUE),
               mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
               mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
               mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,
