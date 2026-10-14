@@ -3479,7 +3479,7 @@ server <- function(input, output, session) {
   freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE) {
     rule_any <- identical(input$conv_rule, "any")
     inside   <- !outside_ha(flag_n)
-    if (n_pred <= 1) return(if (inside) "Conventional power" else "Probability test significant")
+    if (n_pred <= 1) return(if (inside) "Power: test significant" else "Probability test significant")
     head <- if (inside) "Power: " else "Probability "
     what <- if (rule_any) "at least one of first " else "all of first "
     paste0(head, what, if (upto) n_pred else "k", " tests significant")
@@ -4882,7 +4882,7 @@ server <- function(input, output, session) {
     label_freq  <- {
       h0_ref_val <- bf_cols[[1]]$h0_ref
       h0_rel_val <- bf_cols[[1]]$h0_relation
-      if (pred_idx > 1) freq_full_name(pred_idx, upto = TRUE) else freq_metric_name(pred_idx)
+      if (pred_idx > 1) freq_full_name(pred_idx, upto = TRUE) else if (outside_ha(pred_idx)) freq_metric_name(pred_idx) else "Conventional power"
     }
 
     make_row <- function(label, n_val, power_val, total_participants, accent_col) {
