@@ -5432,12 +5432,12 @@ server <- function(input, output, session) {
       uiOutput("card_grid_empty_state"),
       div(class = "card-zoom-toolbar",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-open",
-                    `aria-label` = "Enlarge the result cards to the full window",
-                    icon("expand"), "Zoom cards")
+                    `aria-label` = "Show the result cards in fullscreen",
+                    icon("expand"), "Fullscreen")
       ),
       div(id = "card-rows-wrap",
         tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-close",
-                    `aria-label` = "Close the enlarged view", icon("xmark"), "Close"),
+                    `aria-label` = "Close the fullscreen view", icon("xmark"), "Close"),
         {
           n_rows <- n_rows_d()
           lapply(seq_len(n_rows), function(r)
