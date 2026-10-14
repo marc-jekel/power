@@ -416,6 +416,7 @@ make_card <- function(id_prefix, title,
                       h1_relation, h1_ref,
                       offset = 0.0000000001,
                       power_value = NA_real_,
+                      freq_label = "Conventional power",
                       mean_bf_h0 = NA_real_,
                       mean_bf_ha = NA_real_,
                       mean_bf_ratio = NA_real_,
@@ -459,7 +460,7 @@ make_card <- function(id_prefix, title,
     
     div(
       class = "metric-grid",
-      metric_tile("Conventional power", fmt(power_value), "blue"),
+      metric_tile(freq_label, fmt(power_value), "blue"),
       metric_tile(
         if (identical(pa_bf_type, "ha_vs_h0")) {
           if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs H<sub>0</sub>) > ", fmt(bf_threshold))
@@ -3586,7 +3587,7 @@ server <- function(input, output, session) {
   # every prediction. As soon as one prediction's true theta_t - theta_c is on
   # the H_0 side (same test as the wrong-side warning), the same quantity is
   # no longer a power but just how much Bayes factor support the data give H_A.
-  bf_metric_name <- function(n_pred) {
+  outside_ha <- function(n_pred) {
     outside <- vapply(seq_len(max(1L, as.integer(n_pred))), function(c) {
       p_ctrl <- stored[[paste0("col_", c, "_p_ctrl")]]
       p_exp  <- stored[[paste0("col_", c, "_p_exp")]]
@@ -3596,8 +3597,12 @@ server <- function(input, output, session) {
       true_diff <- p_exp - p_ctrl
       if (identical(rel, "≥")) true_diff < h1_ref else true_diff > h1_ref
     }, logical(1))
-    if (any(outside)) "Bayes factor support" else "Bayes factor power"
+    any(outside)
   }
+  bf_metric_name   <- function(n_pred) if (outside_ha(n_pred)) "Bayes factor support" else "Bayes factor power"
+  freq_metric_name <- function(n_pred) if (outside_ha(n_pred)) "Rejection probability" else "Conventional power"
+  freq_full_name   <- function(n_pred) paste0(freq_metric_name(n_pred), " (all tests significant)")
+  prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
   sync_all_columns <- function() {
     req(input$n_cols)
@@ -3636,7 +3641,7 @@ server <- function(input, output, session) {
       class = "dashboard-shell",
       div(
         class = "dashboard-header",
-        div(class = "dashboard-title", "Power: Comparisons between two groups"),
+        div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": Comparisons between two groups")),
         div(class = "dashboard-subtitle", "Results involve several numerical approximations: quadrature for BF integrals, pruning of negligible-probability outcomes, and a convolution grid for joint distributions (all configurable under Advanced). Conventional power uses a normal approximation. Press Compute results to update."),
         div(
           class = "summary-strip",
@@ -3767,6 +3772,7 @@ server <- function(input, output, session) {
               h1_ref       = stored[[paste0("col_", c, "_h1_ref")]],
               offset       = h1_wiggle_val,
               power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
+              freq_label   = freq_metric_name(c),
               mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
               mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
               mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,
@@ -4224,7 +4230,7 @@ server <- function(input, output, session) {
         y = row_obj$power_values,
         type = "scatter",
         mode = "lines+markers",
-        name = "Conventional power",
+        name = freq_metric_name(length(x)),
         line = list(width = 3, color = "#0f766e", shape = "spline", smoothing = 0.6),
         marker = list(size = 9, color = "#0f766e", line = list(width = 2, color = "#ffffff")),
         hovertemplate = "Predictions: %{x}<br>Conventional power: %{y:.4f}<extra></extra>"
@@ -4271,7 +4277,7 @@ server <- function(input, output, session) {
           dtick = 1
         ),
         yaxis = list(
-          title = list(text = "Power", font = list(size = 13, color = "#66768c")),
+          title = list(text = prob_axis_name(length(x)), font = list(size = 13, color = "#66768c")),
           range = c(0, 1.02),
           gridcolor = "#eef2f8",
           zeroline = FALSE,
@@ -4596,12 +4602,12 @@ server <- function(input, output, session) {
         add_trace(
           x = x, y = row_obj$power_values,
           type = "scatter", mode = "lines+markers",
-          name = "Conventional power",
+          name = freq_metric_name(n_cols),
           legendgroup = paste0("scenario_", r),
           legendgrouptitle = list(text = paste0("N = ", stored[[paste0("N_", r)]]), font = list(size = 11, color = "#374151")),
           line   = list(width = 2.8, color = col_r, shape = "spline", smoothing = 0.6),
           marker = list(size = 7, color = col_r, line = list(width = 1.5, color = "#ffffff")),
-          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>Power: %{y:.4f}<extra></extra>")
+          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>", prob_axis_name(n_cols), ": %{y:.4f}<extra></extra>")
         ) |>
         add_trace(
           x = x, y = bf_props,
@@ -4632,7 +4638,7 @@ server <- function(input, output, session) {
           range = list(0.5, input$n_cols + 0.5)
         ),
         yaxis = list(
-          title = list(text = "Power", font = list(size = 13, color = "#66768c")),
+          title = list(text = prob_axis_name(n_cols), font = list(size = 13, color = "#66768c")),
           range = c(0, 1.02), gridcolor = "#eef2f8", zeroline = FALSE,
           tickfont = list(size = 12, color = "#66768c")
         ),
@@ -4744,7 +4750,7 @@ server <- function(input, output, session) {
           choiceNames  = list(
             tags$span(HTML(paste0("BF(", ha_lbl, " vs UBM)")), style = "font-size:13px;"),
             tags$span(HTML(paste0("BF(", ha_lbl, " vs ", h0_lbl, ")")), style = "font-size:13px;"),
-            tags$span("Conventional power (all tests significant)", style = "font-size:13px;")
+            tags$span(freq_full_name(n_cols), style = "font-size:13px;")
           ),
           choiceValues = list("ha_ubm", "ha_h0", "freq"),
           selected = "ha_ubm", inline = TRUE
@@ -4780,8 +4786,8 @@ server <- function(input, output, session) {
         thr = thr, n_vals = heatmap_data$n_vals, n_cols_val = heatmap_data$n_cols_val)
     } else {
       p <- build_heatmap_plot(heatmap_data$z_freq,
-        metric_label   = "Conventional power (all tests significant)",
-        colorbar_title = "Conventional power",
+        metric_label   = freq_full_name(heatmap_data$n_cols_val),
+        colorbar_title = freq_metric_name(heatmap_data$n_cols_val),
         thr = thr, n_vals = heatmap_data$n_vals, n_cols_val = heatmap_data$n_cols_val)
     }
     heatmap_rv(p)
@@ -5002,7 +5008,7 @@ server <- function(input, output, session) {
       paste0("θ_t − θ_c = ", h0_refs_nf)
     else
       "θ_t − θ_c = δᵢ (per prediction)"
-    label_freq  <- if (pred_idx > 1) "Conventional power (all tests significant)" else "Conventional power"
+    label_freq  <- if (pred_idx > 1) freq_full_name(pred_idx) else freq_metric_name(pred_idx)
 
     make_row <- function(label, n_val, power_val, total_participants, accent_col) {
       if (is.na(n_val)) {
@@ -5399,7 +5405,7 @@ server <- function(input, output, session) {
       h0_txt  <- if (n_cols > 1) "jH0" else "H0"
       thr_lbl   <- switch(metric,
                      ha_h0  = paste0("BF(", ha_txt, " vs ", h0_txt, ") > ", round(thr, 2)),
-                     freq   = "Conventional power (all tests significant)",
+                     freq   = freq_full_name(n_cols),
                      paste0("BF(", ha_txt, " vs UBM) > ", round(thr, 2)))
       heat_cols <- s$heat_cols
 
@@ -5456,7 +5462,7 @@ server <- function(input, output, session) {
       right_mar <- if (n_scen > 10) 20 else 15
       par(mar = c(5, 5.5, 4, right_mar), las = 0, family = "sans", cex = 1.2)
       plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
-           xlab = "Number of predictions (k)", ylab = "Power",
+           xlab = "Number of predictions (k)", ylab = prob_axis_name(n_cols),
            main = "",
            xaxt = "n")
       axis(1, at = seq_len(n_cols))
@@ -5482,7 +5488,7 @@ server <- function(input, output, session) {
         y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
         legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
                lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-               legend = c("Conventional power", bf_metric_name(n_cols)),
+               legend = c(freq_metric_name(n_cols), bf_metric_name(n_cols)),
                col = "grey30", yjust = 0)
       }
     }
@@ -5517,7 +5523,7 @@ server <- function(input, output, session) {
       x <- seq_len(n_cols)
       par(mar = c(5, 5.5, 4, 15), las = 0, family = "sans", cex = 1.2)
       plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
-           xlab = "Number of predictions (k)", ylab = "Power",
+           xlab = "Number of predictions (k)", ylab = prob_axis_name(n_cols),
            main = "", xaxt = "n")
       axis(1, at = x)
       abline(h = c(0.2, 0.5, 0.8), col = "#e3e9f2", lty = 3)
@@ -5533,7 +5539,7 @@ server <- function(input, output, session) {
              title = "Sample size per group\nper prediction")
       legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
              lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-             legend = c("Conventional power", bf_metric_name(n_cols)),
+             legend = c(freq_metric_name(n_cols), bf_metric_name(n_cols)),
              col = "grey30", yjust = 0)
     }
   )
