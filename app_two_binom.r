@@ -2543,7 +2543,10 @@ var ctx = overlay.getContext('2d');
             tags$span("scenarios")
           ),
           tags$div(class = "btn-sep"),
-          uiOutput("pa_k_ui", inline = TRUE)
+          div(class = "scenarios-inline",
+            numericInput("n_cols_pa", NULL, value = 3, min = 1, max = 30, width = "55px"),
+            tags$span("predictions")
+          )
         )
       ),
       uiOutput("card_grid")
@@ -3269,10 +3272,17 @@ server <- function(input, output, session) {
   pa_bf_type_rv <- reactiveVal("ha_vs_ubm")
   observeEvent(input$pa_bf_type, { pa_bf_type_rv(input$pa_bf_type) }, ignoreInit = FALSE)
 
-  output$pa_k_ui <- renderUI({
-    k <- max(1L, safe_num(as.integer(input$n_cols), 1L))
-    tags$span(class = "pa-k-note", paste0(k, if (k == 1) " prediction" else " predictions"))
-  })
+  # The prediction count next to the scenarios is a second handle on the sidebar field; keep both equal.
+  observeEvent(input$n_cols_pa, {
+    v <- input$n_cols_pa
+    if (!is.null(v) && !is.na(v) && !identical(as.numeric(v), as.numeric(input$n_cols %||% NA)))
+      updateNumericInput(session, "n_cols", value = v)
+  }, ignoreInit = TRUE)
+  observeEvent(input$n_cols, {
+    v <- input$n_cols
+    if (!is.null(v) && !is.na(v) && !identical(as.numeric(v), as.numeric(input$n_cols_pa %||% NA)))
+      updateNumericInput(session, "n_cols_pa", value = v)
+  }, ignoreInit = TRUE)
 
   output$pa_criterion_ui <- renderUI({
     unblock_trigger()
