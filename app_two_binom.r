@@ -3774,7 +3774,7 @@ server <- function(input, output, session) {
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
         HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a separate analysis of the first k predictions, in which every one of the k tests uses the level &alpha;/k (Bonferroni). ",
                     "Moving from k to k+1 therefore also tightens the level of every single test. ",
-                    "The exact binomial test calls a result significant only from a whole number of successes on (for example 15 out of 20). ",
+                    "Counts are whole numbers, so a result is significant only from a whole number of successes on. ",
                     "When &alpha;/k becomes small enough that one more success is required (16 instead of 15), each single test is suddenly much less likely to reach significance, and the curve drops. ",
                     "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.")))
   }

@@ -3494,7 +3494,30 @@ server <- function(input, output, session) {
                     "Moving from k to k+1 therefore also tightens the level of every single test. ",
                     "The exact binomial test calls a result significant only from a whole number of successes on (for example 15 out of 20). ",
                     "When &alpha;/k becomes small enough that one more success is required (16 instead of 15), each single test is suddenly much less likely to reach significance, and the curve drops. ",
-                    "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.")))
+                    "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.",
+                    disjunction_size_text())))
+  }
+
+  # Actual Type I error rate of the exact test at the Bonferroni level, for the first scenario and prediction.
+  disjunction_size_text <- function() {
+    tryCatch({
+      n_val <- as.integer(stored[["N_1"]])
+      k_val <- as.integer(input$n_cols)
+      hyp   <- get_effective_hypotheses(1)
+      p0    <- hyp$h0_ref
+      if (!is.finite(n_val) || !is.finite(k_val) || k_val < 2L || !is.finite(p0)) return("")
+      a_nom <- input$alpha / k_val
+      x     <- 0:n_val
+      greater <- !identical(hyp$h1_relation, "\u2264")
+      pv    <- if (greater) pbinom(x - 1L, n_val, p0, lower.tail = FALSE) else pbinom(x, n_val, p0, lower.tail = TRUE)
+      a_act <- sum(dbinom(x[pv <= a_nom], n_val, p0))
+      fam   <- 1 - (1 - a_act)^k_val
+      paste0("<br><br><strong>Actual level.</strong> For N = ", n_val, " and k = ", k_val,
+             ", the nominal level of each test is &alpha;/k = ", signif(a_nom, 2),
+             ", but only whole numbers of successes are possible, so the exact test reaches a level of only ",
+             signif(a_act, 2), ". The familywise Type I error rate is then about ", signif(fam, 2),
+             " (nominal: ", signif(input$alpha, 2), ").")
+    }, error = function(e) "")
   }
 
   # Tell the browser whether the labels should say power or support.
