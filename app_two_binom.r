@@ -3205,7 +3205,7 @@ server <- function(input, output, session) {
         HTML(paste0(" <strong>Not a power analysis</strong> (prediction",
                     if (sum(bad) > 1) "s" else "", " ",
                     paste(which(bad), collapse = ", "),
-                    "): the assumed θ_t − θ_c lies outside H<sub>A</sub>, so the results below are not power."))
+                    "): the assumed θ_t − θ_c lies outside H<sub>A</sub>, so the results are not power."))
       )
     } else NULL
 
