@@ -3270,8 +3270,9 @@ server <- function(input, output, session) {
     if (isolate(render_blocked())) return(NULL)
     n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
     joint   <- n_cols > 1
-    lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ"  else "BF(H<sub>A</sub> vs UBM) > τ"
-    lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ"  else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
+    tau_txt <- { tv <- suppressWarnings(as.numeric(input$bf_threshold)); if (length(tv) == 1 && is.finite(tv)) paste0(" > τ = ", format(tv)) else " > τ" }
+    lbl_ubm <- paste0(if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)", tau_txt)
+    lbl_h0  <- paste0(if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)", tau_txt)
     radioButtons("nf_bf_type", "Competing hypotheses:",
       choiceNames  = list(
         tags$span(HTML(lbl_ubm), style = "font-size:13px;"),
@@ -3291,8 +3292,9 @@ server <- function(input, output, session) {
     if (isolate(render_blocked())) return(NULL)
     n_cols  <- max(1L, safe_num(as.integer(input$n_cols), 1L))
     joint   <- n_cols > 1
-    lbl_ubm <- if (joint) "BF(jH<sub>A</sub> vs UBM) > τ"  else "BF(H<sub>A</sub> vs UBM) > τ"
-    lbl_h0  <- if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>) > τ"  else "BF(H<sub>A</sub> vs H<sub>0</sub>) > τ"
+    tau_txt <- { tv <- suppressWarnings(as.numeric(input$bf_threshold)); if (length(tv) == 1 && is.finite(tv)) paste0(" > τ = ", format(tv)) else " > τ" }
+    lbl_ubm <- paste0(if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)", tau_txt)
+    lbl_h0  <- paste0(if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)", tau_txt)
     radioButtons("pa_bf_type", "Competing hypotheses:",
       choiceNames  = list(
         tags$span(HTML(lbl_ubm), style = "font-size:13px;"),
