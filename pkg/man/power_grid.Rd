@@ -16,6 +16,7 @@ power_grid(
   alternative = "greater",
   alpha = 0.05,
   bonferroni = FALSE,
+  rule = c("all", "any"),
   tau = 10,
   epsilon = 1e-10,
   bf = TRUE,
@@ -51,6 +52,14 @@ per prediction.}
 
 \item{bonferroni}{If \code{TRUE}, each of the \code{k} tests uses \code{alpha / k}. Default
 \code{FALSE}.}
+
+\item{rule}{The decision rule of the conventional test: \code{"all"} (default),
+all \code{k} tests significant (a conjunction, an intersection-union test; no
+alpha correction is needed), or \code{"any"}, at least one test significant (a
+disjunction; the familywise error rate then grows with \code{k}, so
+\code{bonferroni = TRUE} is usually wanted). Only the conventional power
+changes, the Bayes factor columns always refer to all predictions
+holding jointly. Tests are assumed independent.}
 
 \item{tau}{Evidence threshold for the Bayes factor power.}
 

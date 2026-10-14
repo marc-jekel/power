@@ -38,6 +38,13 @@
 #' @param alpha Type I error rate for the conventional power.
 #' @param bonferroni If `TRUE`, each of the `k` tests uses `alpha / k`. Default
 #'   `FALSE`.
+#' @param rule The decision rule of the conventional test: `"all"` (default),
+#'   all `k` tests significant (a conjunction, an intersection-union test; no
+#'   alpha correction is needed), or `"any"`, at least one test significant (a
+#'   disjunction; the familywise error rate then grows with `k`, so
+#'   `bonferroni = TRUE` is usually wanted). Only the conventional power
+#'   changes, the Bayes factor columns always refer to all predictions
+#'   holding jointly. Tests are assumed independent.
 #' @param tau Evidence threshold for the Bayes factor power.
 #' @param epsilon Minimum separation between the Null and the alternative
 #'   boundary. Default `1e-10`, the value used in the manuscript.
@@ -74,11 +81,12 @@ power_grid <- function(n, k,
                        theta = 0.6, theta0 = 0.5,
                        theta_ctrl = 0.5, theta_exp = 0.6, cutoff = 0,
                        alternative = "greater",
-                       alpha = 0.05, bonferroni = FALSE,
+                       alpha = 0.05, bonferroni = FALSE, rule = c("all", "any"),
                        tau = 10, epsilon = 1e-10,
                        bf = TRUE,
                        h = 0.01, w_tol = 1e-12, quad_g = NULL) {
   design <- match.arg(design)
+  rule <- match.arg(rule)
   check_whole(n, "n")
   check_whole(k, "k")
   check_scalar(alpha, "alpha", lower = 0, upper = 1)
@@ -96,11 +104,11 @@ power_grid <- function(n, k,
 
   rows <- lapply(n, function(ni) {
     out <- data.frame(n = ni, k = k)
-    out$power <- joint_power_cumulative(design, cols, ni, alpha, bonferroni, w_tol)[k]
+    out$power <- joint_power_cumulative(design, cols, ni, alpha, bonferroni, w_tol, rule)[k]
     if (isTRUE(bf)) {
       p <- list(n_cols = max(k), n_value = ni, log_thr = log(tau), n_draw = 0L,
                 conv_h = h, cols = cols, use_bonferroni = bonferroni,
-                alpha = alpha, w_tol = w_tol,
+                conv_rule = rule, alpha = alpha, w_tol = w_tol,
                 quad_G = if (is.null(quad_g)) "auto" else quad_g)
       res <- if (design == "one_group") compute_row_one_group(p) else compute_row_two_group(p)
       pick <- function(field) {
@@ -121,7 +129,7 @@ power_grid <- function(n, k,
   rownames(out) <- NULL
   attr(out, "settings") <- list(
     design = design, alternative = alternative, alpha = alpha,
-    bonferroni = bonferroni, tau = tau, epsilon = epsilon, h = h
+    bonferroni = bonferroni, rule = rule, tau = tau, epsilon = epsilon, h = h
   )
   class(out) <- c("manypred_grid", "data.frame")
   out
@@ -132,8 +140,9 @@ print.manypred_grid <- function(x, ...) {
   s <- attr(x, "settings")
   # Subsetting (x[, cols]) drops the attribute; print the bare table then.
   if (!is.null(s)) {
-    cat(sprintf("<manypred_grid> %s design, alpha = %g%s, tau = %g, epsilon = %g\n",
+    cat(sprintf("<manypred_grid> %s design, alpha = %g%s%s, tau = %g, epsilon = %g\n",
                 s$design, s$alpha, if (s$bonferroni) " (Bonferroni)" else "",
+                if (identical(s$rule, "any")) ", at least one test significant" else "",
                 s$tau, s$epsilon))
   }
   print.data.frame(x, ...)
@@ -185,7 +194,7 @@ make_columns <- function(design, K, theta, theta0, theta_ctrl, theta_exp,
 # Conventional joint power for predictions 1..K (cumulative), the single place
 # where the Bonferroni rule lives: with k tests, every test uses alpha / k.
 # Identical calls are computed once.
-joint_power_cumulative <- function(design, cols, n, alpha, bonferroni, w_tol) {
+joint_power_cumulative <- function(design, cols, n, alpha, bonferroni, w_tol, rule = "all") {
   memo <- new.env(parent = emptyenv())
   one <- function(col, alpha_eff) {
     alt <- if (identical(col$h1_relation, .GE)) "greater" else "less"
@@ -208,7 +217,7 @@ joint_power_cumulative <- function(design, cols, n, alpha, bonferroni, w_tol) {
   }
   vapply(seq_along(cols), function(c_end) {
     alpha_eff <- if (bonferroni) alpha / c_end else alpha
-    prod(vapply(seq_len(c_end), function(i) one(cols[[i]], alpha_eff), numeric(1)))
+    combine_powers(vapply(seq_len(c_end), function(i) one(cols[[i]], alpha_eff), numeric(1)), rule)
   }, numeric(1))
 }
 

@@ -2,8 +2,9 @@
 #'
 #' Finds the smallest sample size per prediction (per group in the two-group
 #' design) at which `k` joint predictions reach a target power, both for
-#' conventional power (all `k` tests significant) and for Bayes factor power,
-#' the probability that the joint Bayes factor exceeds `tau`.
+#' conventional power (by default all `k` tests significant, see `rule`) and for
+#' Bayes factor power, the probability that the joint Bayes factor exceeds
+#' `tau`.
 #'
 #' The search bisects on `n` and then checks that power stays at or above the
 #' target for the next 10 sample sizes: binomial power is discrete and can
@@ -47,13 +48,14 @@ find_n <- function(target = 0.8, k,
                    theta = 0.6, theta0 = 0.5,
                    theta_ctrl = 0.5, theta_exp = 0.6, cutoff = 0,
                    alternative = "greater",
-                   alpha = 0.05, bonferroni = FALSE,
+                   alpha = 0.05, bonferroni = FALSE, rule = c("all", "any"),
                    tau = 10, epsilon = 1e-10,
                    compare = c("ubm", "h0"),
                    max_n = 5000, bf = TRUE,
                    h = 0.01, w_tol = 1e-12, quad_g = NULL,
                    cores = 1) {
   design <- match.arg(design)
+  rule <- match.arg(rule)
   compare <- match.arg(compare)
   check_whole(k, "k")
   check_whole(max_n, "max_n")
@@ -88,7 +90,7 @@ find_n <- function(target = 0.8, k,
 
     # Lightweight conventional power: no Bayes factor machinery.
     eval_freq <- function(n) {
-      tryCatch(joint_power_cumulative(design, cols, n, alpha, bonferroni, w_tol)[ki],
+      tryCatch(joint_power_cumulative(design, cols, n, alpha, bonferroni, w_tol, rule)[ki],
                error = function(e) NA_real_)
     }
 
@@ -101,7 +103,7 @@ find_n <- function(target = 0.8, k,
       }
       p <- list(n_cols = ki, n_value = n, log_thr = log(tau), n_draw = 0L,
                 conv_h = h, cols = cols, use_bonferroni = bonferroni,
-                alpha = alpha, w_tol = w_tol,
+                conv_rule = rule, alpha = alpha, w_tol = w_tol,
                 quad_G = if (is.null(quad_g)) "auto" else quad_g)
       result <- tryCatch(
         if (design == "one_group") compute_row_one_group(p) else compute_row_two_group(p),

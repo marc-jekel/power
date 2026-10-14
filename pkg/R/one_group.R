@@ -149,7 +149,7 @@ compute_row_one_group <- function(p) {
   # Bonferroni: all c_end tests use alpha/c_end (standard Bonferroni for c_end tests).
   power_values <- vapply(seq_len(n_cols), function(c_end) {
     alpha_eff <- if (isTRUE(p$use_bonferroni)) p$alpha / c_end else p$alpha
-    prod(vapply(seq_len(c_end), function(c) {
+    combine_powers(vapply(seq_len(c_end), function(c) {
       col <- p$cols[[c]]
       alternative_val <- if (identical(col$h1_relation, "\u2265")) "greater" else "less"
       exact_binom_power(
@@ -159,7 +159,7 @@ compute_row_one_group <- function(p) {
         alpha = alpha_eff,
         alternative = alternative_val
       )
-    }, numeric(1)))
+    }, numeric(1)), p$conv_rule)
   }, numeric(1))
 
   summaries <- lapply(seq_len(n_cols), function(c) {
