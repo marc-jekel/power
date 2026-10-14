@@ -1817,6 +1817,25 @@ a.btn.disabled, a.btn[disabled] {
           el.classList.add('tau-shake');
           el.addEventListener('animationend', function() { el.classList.remove('tau-shake'); }, { once: true });
         });
+
+  // Power <-> support wording: the server sends support = TRUE as soon as an
+  // assumed theta lies outside H_A; the labels of the two mode tabs, the two
+  // plot buttons and the target field follow, like the labels in the results.
+  Shiny.addCustomMessageHandler('power_wording', function(msg) {
+    var sels = ['a[data-value=power_analysis]', 'a[data-value=sample_size]',
+                '#show_all_plots', '#show_heatmap', 'label[for=nf_target]'];
+    sels.forEach(function(sel) {
+      var el = document.querySelector(sel);
+      if (!el) return;
+      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+      var n;
+      while ((n = walker.nextNode())) {
+        n.nodeValue = msg.support
+          ? n.nodeValue.replace(/Power/g, 'Support').replace(/power/g, 'support')
+          : n.nodeValue.replace(/Support/g, 'Power').replace(/support/g, 'power');
+      }
+    });
+  });
       }
 
       // Startup: the computing-overlay is shown active by default (see its
@@ -3611,6 +3630,13 @@ server <- function(input, output, session) {
   freq_full_name   <- function(n_pred, upto = FALSE) if (outside_ha(n_pred)) freq_metric_name(n_pred, upto = upto) else "Conventional power (all tests significant)"
   prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
+  # Tell the browser whether the labels should say power or support.
+  observe({
+    n <- input$n_cols
+    if (is.null(n) || !is.finite(n) || n < 1) return()
+    session$sendCustomMessage("power_wording", list(support = outside_ha(as.integer(n))))
+  })
+
   sync_all_columns <- function() {
     req(input$n_cols)
     req(is.finite(input$n_cols) && input$n_cols >= 1)
@@ -4240,7 +4266,7 @@ server <- function(input, output, session) {
         name = freq_metric_name(length(x)),
         line = list(width = 3, color = "#0f766e", shape = "spline", smoothing = 0.6),
         marker = list(size = 9, color = "#0f766e", line = list(width = 2, color = "#ffffff")),
-        hovertemplate = "Predictions: %{x}<br>Conventional power: %{y:.4f}<extra></extra>"
+        hovertemplate = "Predictions 1 to %{x}<br>Conventional power: %{y:.4f}<extra></extra>"
       ) |>
       add_trace(
         x = x,
@@ -4250,7 +4276,7 @@ server <- function(input, output, session) {
         name = bf_name,
         line = list(width = 3, color = "#475569", dash = "dot", shape = "spline", smoothing = 0.6),
         marker = list(size = 9, color = "#475569", symbol = "diamond", line = list(width = 2, color = "#ffffff")),
-        hovertemplate = paste0("Predictions: %{x}<br>", bf_name, ": %{y:.4f}<extra></extra>")
+        hovertemplate = paste0("Predictions 1 to %{x}<br>", bf_name, ": %{y:.4f}<extra></extra>")
       ) |>
       add_trace(
         x = c(NA), y = c(NA),
@@ -4274,7 +4300,7 @@ server <- function(input, output, session) {
         ),
         margin = list(l = 64, r = 28, b = 90, t = 50),
         xaxis = list(
-          title = list(text = "Number of predictions (k)", font = list(size = 13, color = "#66768c")),
+          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#66768c")),
           showgrid = FALSE,
           zeroline = FALSE,
           showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
@@ -4614,7 +4640,7 @@ server <- function(input, output, session) {
           legendgrouptitle = list(text = paste0("N = ", stored[[paste0("N_", r)]]), font = list(size = 11, color = "#374151")),
           line   = list(width = 2.8, color = col_r, shape = "spline", smoothing = 0.6),
           marker = list(size = 7, color = col_r, line = list(width = 1.5, color = "#ffffff")),
-          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>", prob_axis_name(n_cols), ": %{y:.4f}<extra></extra>")
+          hovertemplate = paste0("Scenario ", r, "<br>Predictions 1 to %{x}<br>", prob_axis_name(n_cols), ": %{y:.4f}<extra></extra>")
         ) |>
         add_trace(
           x = x, y = bf_props,
@@ -4623,7 +4649,7 @@ server <- function(input, output, session) {
           legendgroup = paste0("scenario_", r),
           line   = list(width = 2.2, color = col_r, dash = "dot", shape = "spline", smoothing = 0.6),
           marker = list(size = 6, color = col_r, symbol = "diamond", line = list(width = 1.5, color = "#ffffff")),
-          hovertemplate = paste0("Scenario ", r, "<br>Predictions: %{x}<br>",
+          hovertemplate = paste0("Scenario ", r, "<br>Predictions 1 to %{x}<br>",
                                  bf_hover_label, ": %{y:.4f}<extra></extra>")
         )
     }
@@ -4637,7 +4663,7 @@ server <- function(input, output, session) {
                       title = list(text = paste0("Sample size per group per prediction<br>(BF evidence threshold τ = ", thr_val, ")"), font = list(size = 10.5))),
         margin = list(l = 64, r = 200, b = 58, t = 28),
         xaxis = list(
-          title = list(text = "Number of predictions (k)", font = list(size = 13, color = "#66768c")),
+          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#66768c")),
           showgrid = FALSE, zeroline = FALSE,
           showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
           ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
@@ -4686,12 +4712,12 @@ server <- function(input, output, session) {
       type = "heatmap",
       colorscale = col_scale,
       zmin = z_lo, zmax = 1,
-      hovertemplate = paste0("<b>%{y} — prediction %{x}</b><br>", metric_label, ": %{z:.4f}<extra></extra>"),
+      hovertemplate = paste0("<b>%{y} — predictions 1 to %{x}</b><br>", metric_label, ": %{z:.4f}<extra></extra>"),
       colorbar = list(title = list(text = colorbar_title, side = "right"), tickformat = ".0%")
     ) |>
       layout(
         font  = list(family = "Inter, system-ui, sans-serif", color = "#1f2937"),
-        xaxis = list(title = "Prediction (cumulative)", tickangle = 0, dtick = 1, nticks = min(n_cols_val, 15)),
+        xaxis = list(title = "Joint across predictions 1 to k", tickangle = 0, dtick = 1, nticks = min(n_cols_val, 15)),
         yaxis = list(title = "Sample size per group per prediction"),
         paper_bgcolor = "#ffffff", plot_bgcolor = "#ffffff",
         margin = list(l = 70, r = 20, t = 40, b = 60)
@@ -5086,7 +5112,7 @@ server <- function(input, output, session) {
             tags$tr(style = "border-bottom:2px solid #e5e7eb;",
               tags$th(style = "text-align:left; padding:6px 8px;", "Method"),
               tags$th(style = "text-align:left; padding:6px 8px;", "Min N"),
-              tags$th(style = "text-align:left; padding:6px 8px;", "Actual power"),
+              tags$th(style = "text-align:left; padding:6px 8px;", if (outside_ha(pred_idx)) "Actual support" else "Actual power"),
               tags$th(style = "text-align:left; padding:6px 8px;", "Total participants")
             )
           ),
@@ -5424,7 +5450,7 @@ server <- function(input, output, session) {
       par(mar = c(4.5, left_mar, 1, 7.5), las = 1, family = "sans", cex = 0.9)
       image(x = seq_len(n_cols), y = seq_len(n_rows), z = t(z_mat),
             col = heat_cols, zlim = c(0, 1),
-            xlab = "Number of predictions (k)", ylab = "Sample size per group per prediction",
+            xlab = "Joint across predictions 1 to k", ylab = "Sample size per group per prediction",
             main = "", axes = FALSE)
       axis(1, at = seq_len(n_cols), cex.axis = 0.8)
       axis(2, at = seq_len(n_rows), labels = n_vals, cex.axis = 0.8)
@@ -5469,7 +5495,7 @@ server <- function(input, output, session) {
       right_mar <- if (n_scen > 10) 20 else 15
       par(mar = c(5, 5.5, 4, right_mar), las = 0, family = "sans", cex = 1.2)
       plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
-           xlab = "Number of predictions (k)", ylab = prob_axis_name(n_cols),
+           xlab = "Joint across predictions 1 to k", ylab = prob_axis_name(n_cols),
            main = "",
            xaxt = "n")
       axis(1, at = seq_len(n_cols))
@@ -5530,7 +5556,7 @@ server <- function(input, output, session) {
       x <- seq_len(n_cols)
       par(mar = c(5, 5.5, 4, 15), las = 0, family = "sans", cex = 1.2)
       plot(NULL, xlim = c(1, n_cols), ylim = c(0, 1),
-           xlab = "Number of predictions (k)", ylab = prob_axis_name(n_cols),
+           xlab = "Joint across predictions 1 to k", ylab = prob_axis_name(n_cols),
            main = "", xaxt = "n")
       axis(1, at = x)
       abline(h = c(0.2, 0.5, 0.8), col = "#e3e9f2", lty = 3)
