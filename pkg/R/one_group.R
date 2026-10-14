@@ -125,6 +125,11 @@ compute_row_one_group <- function(p) {
   mean_ha_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ha,    a$w), numeric(1)))
   mean_rt_cum <- cumprod(vapply(atoms, function(a) atom_mean(a$bf_ratio, a$w), numeric(1)))
 
+  # 3b) Single-prediction (not joint) medians: same grid convolution, one atom each.
+  comp_med <- function(v) vapply(seq_len(n_cols), function(c)
+    exp(conv_weighted_median(bf_conv_cumulative(list(v[[c]]$value), list(v[[c]]$w), h = conv_h)[[1]])), numeric(1))
+  comp_med_h0 <- comp_med(h0_v); comp_med_ha <- comp_med(ha_v); comp_med_rt <- comp_med(rt_v)
+
   # 4) Display draws (natural log) from the exact cumulative distributions.
   log_bf_h0_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
   log_bf_ha_cum    <- matrix(NA_real_, nrow = n_draw, ncol = n_cols)
@@ -177,7 +182,13 @@ compute_row_one_group <- function(p) {
       median_log10_ha       = conv_weighted_median(dist_ha[[c]]) / log(10),
       median_log10_ratio    = conv_weighted_median(dist_rt[[c]]) / log(10),
       prop_above_threshold       = conv_prop_above(dist_ha[[c]], log_thr),
-      prop_above_threshold_ratio = conv_prop_above(dist_rt[[c]], log_thr)
+      prop_above_threshold_ratio = conv_prop_above(dist_rt[[c]], log_thr),
+      comp_mean_bf_h0    = atom_mean(a$bf_h0,    a$w),
+      comp_mean_bf_ha    = atom_mean(a$bf_ha,    a$w),
+      comp_mean_bf_ratio = atom_mean(a$bf_ratio, a$w),
+      comp_median_bf_h0    = comp_med_h0[c],
+      comp_median_bf_ha    = comp_med_ha[c],
+      comp_median_bf_ratio = comp_med_rt[c]
     )
   })
 
