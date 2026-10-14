@@ -3784,9 +3784,11 @@ server <- function(input, output, session) {
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
-        HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a different test: with Bonferroni, k tests use &alpha;/k each. ",
-                    "The exact binomial test has discrete outcomes, so its rejection threshold only changes at certain values of &alpha;/k. ",
-                    "Where the threshold moves up, the power of each single test drops, and so does the curve. The pattern fades with larger N.")))
+        HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a separate analysis of the first k predictions, in which every one of the k tests uses the level &alpha;/k (Bonferroni). ",
+                    "Moving from k to k+1 therefore also tightens the level of every single test. ",
+                    "The exact binomial test calls a result significant only from a whole number of successes on (for example 15 out of 20). ",
+                    "When &alpha;/k becomes small enough that one more success is required (16 instead of 15), each single test is suddenly much less likely to reach significance, and the curve drops. ",
+                    "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.")))
   }
 
   # Tell the browser whether the labels should say power or support.
