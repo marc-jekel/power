@@ -1918,6 +1918,7 @@ a.btn.disabled, a.btn[disabled] {
     var w = wrap();
     if (!w) return;
     w.classList.toggle('zoomed', on);
+    document.body.classList.toggle('cards-zoomed', on);
     document.body.style.overflow = on ? 'hidden' : '';
     if (on) {
       w.setAttribute('role', 'dialog');
@@ -1990,6 +1991,11 @@ a.btn.disabled, a.btn[disabled] {
   box-shadow: 0 4px 14px rgba(15,23,42,0.18);
 }
 #card-rows-wrap.zoomed .card-zoom-close:hover { background: #f1f5f9; border-color: #94a3b8; }
+/* In the enlarged view the control row (plots, heatmap, saving) stays reachable in the first line, left aligned. */
+body.cards-zoomed .power-controls-row1 {
+  position: fixed; top: 12px; left: 20px; z-index: 1041;
+  max-width: calc(100vw - 160px); padding: 2px 0; background: #f8fafc;
+}
 #card-rows-wrap.zoomed .card-zoom-close:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0f766e, 0 4px 14px rgba(15,23,42,0.18);
