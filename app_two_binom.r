@@ -1873,6 +1873,31 @@ a.btn.disabled, a.btn[disabled] {
         setTimeout(hideStartupOverlay, 20000);  // safety net if shiny:idle never fires
       })();
 
+// The 'This prediction alone' sections: opening or closing one does the same for all
+// cards (also for cards that are rendered later).
+(function() {
+  var state = false;
+  function apply() {
+    document.querySelectorAll('details.card-details').forEach(function(d) {
+      if (d.open !== state) d.open = state;
+    });
+  }
+  document.addEventListener('toggle', function(e) {
+    var d = e.target;
+    if (!d || !d.classList || !d.classList.contains('card-details')) return;
+    state = d.open;
+    apply();
+  }, true);
+  new MutationObserver(function(muts) {
+    for (var i = 0; i < muts.length; i++) {
+      for (var j = 0; j < muts[i].addedNodes.length; j++) {
+        var n = muts[i].addedNodes[j];
+        if (n.nodeType === 1 && ((n.matches && n.matches('details.card-details')) || n.querySelector('details.card-details'))) { apply(); return; }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
             Shiny.addCustomMessageHandler('update_sim_progress', function(data) {
         var bar = document.getElementById('sim_progress_bar');
         var txt = document.getElementById('sim_status_text');
