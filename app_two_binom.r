@@ -3772,11 +3772,10 @@ server <- function(input, output, session) {
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
-        HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a separate analysis of the first k predictions, in which every one of the k tests uses the level &alpha;/k (Bonferroni). ",
-                    "Moving from k to k+1 therefore also tightens the level of every single test. ",
-                    "Counts are whole numbers, so a result is significant only from a whole number of successes on. ",
-                    "When &alpha;/k becomes small enough that one more success is required (16 instead of 15), each single test is suddenly much less likely to reach significance, and the curve drops. ",
-                    "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.")))
+        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each of the k tests is run at the level &alpha;/k, which shrinks as k grows. ",
+                    "Counts are whole numbers, so a test is significant only from a whole number of successes on, and the level it actually reaches is below &alpha;/k. ",
+                    "Whenever k grows so far that one more success is needed, a single test is suddenly much less likely to be significant and the curve drops; in between, the curve rises as tests are added. ",
+                    "With larger N the steps are finer and the curve becomes smooth.")))
   }
 
   # Tell the browser whether the labels should say power or support.

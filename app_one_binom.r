@@ -3490,15 +3490,14 @@ server <- function(input, output, session) {
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
-        HTML(paste0("&#9432; <strong>Why the power curve can zigzag.</strong> Each point is a separate analysis of the first k predictions, in which every one of the k tests uses the level &alpha;/k (Bonferroni). ",
-                    "Moving from k to k+1 therefore also tightens the level of every single test. ",
-                    "The exact binomial test calls a result significant only from a whole number of successes on (for example 15 out of 20). ",
-                    "When &alpha;/k becomes small enough that one more success is required (16 instead of 15), each single test is suddenly much less likely to reach significance, and the curve drops. ",
-                    "With larger N, one more required success changes the level only slightly, so the curve becomes smooth.",
-                    disjunction_size_text())))
+        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each of the k tests is run at the level &alpha;/k, which shrinks as k grows. ",
+                    "An exact test is significant only from a whole number of successes on, so the level it actually reaches is below &alpha;/k. ",
+                    disjunction_size_text(),
+                    "Whenever k grows so far that one more success is needed, a single test is suddenly much less likely to be significant and the curve drops; in between, the curve rises as tests are added. ",
+                    "With larger N the steps are finer and the curve becomes smooth.")))
   }
 
-  # Actual Type I error rate of the exact test at the Bonferroni level, for the first scenario and prediction.
+  # Worked example for the last k of the plot (first scenario, first prediction).
   disjunction_size_text <- function() {
     tryCatch({
       n_val <- as.integer(stored[["N_1"]])
@@ -3506,17 +3505,18 @@ server <- function(input, output, session) {
       hyp   <- get_effective_hypotheses(1)
       p0    <- hyp$h0_ref
       if (!is.finite(n_val) || !is.finite(k_val) || k_val < 2L || !is.finite(p0)) return("")
+      if (!identical(hyp$h1_relation, "\u2265")) return("")
       a_nom <- input$alpha / k_val
       x     <- 0:n_val
-      greater <- !identical(hyp$h1_relation, "\u2264")
-      pv    <- if (greater) pbinom(x - 1L, n_val, p0, lower.tail = FALSE) else pbinom(x, n_val, p0, lower.tail = TRUE)
-      a_act <- sum(dbinom(x[pv <= a_nom], n_val, p0))
-      fam   <- 1 - (1 - a_act)^k_val
-      paste0("<br><br><strong>Actual level.</strong> For N = ", n_val, " and k = ", k_val,
-             ", the nominal level of each test is &alpha;/k = ", signif(a_nom, 2),
-             ", but only whole numbers of successes are possible, so the exact test reaches a level of only ",
-             signif(a_act, 2), ". The familywise Type I error rate is then about ", signif(fam, 2),
-             " (nominal: ", signif(input$alpha, 2), ").")
+      pv    <- pbinom(x - 1L, n_val, p0, lower.tail = FALSE)
+      ok    <- which(pv <= a_nom)
+      if (length(ok) == 0L || ok[1L] < 2L) return("")
+      crit  <- x[ok[1L]]
+      paste0("For N = ", n_val, " and k = ", k_val, ", &alpha;/k is ", signif(a_nom, 2),
+             ". With ", crit - 1L, " successes the one-sided p-value is ", signif(pv[ok[1L] - 1L], 2),
+             " and with ", crit, " it is ", signif(pv[ok[1L]], 2),
+             ", so a test needs ", crit, " successes and its real level is ", signif(pv[ok[1L]], 2),
+             " instead of ", signif(a_nom, 2), ". ")
     }, error = function(e) "")
   }
 
