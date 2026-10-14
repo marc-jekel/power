@@ -2517,6 +2517,7 @@ var ctx = overlay.getContext('2d');
     nav_panel(
       title = tagList(icon("bolt"), " Power (given sample size)"),
       value = "power_analysis",
+      uiOutput("card_grid_header"),
       div(class = "power-controls",
         div(class = "power-controls-row1",
           actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
@@ -3841,7 +3842,6 @@ server <- function(input, output, session) {
     isolate(init_column_defaults())
 
     tagList(
-      uiOutput("card_grid_header"),
       uiOutput("card_grid_empty_state"),
       div(id = "card-rows-wrap",
         {
