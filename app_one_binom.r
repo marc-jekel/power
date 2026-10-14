@@ -1561,6 +1561,13 @@ body {
   gap: 6px;
   margin-bottom: 4px;
 }
+.power-options-line { gap: 12px; }
+.power-options-line .form-group, .power-options-line .shiny-input-container { margin-bottom: 0 !important; width: auto; }
+.power-options-line .shiny-input-container > label.control-label { display: inline-block; margin: 0 8px 0 0; font-size: 13px; }
+.power-options-line .shiny-input-container { display: flex; align-items: center; flex-wrap: wrap; }
+.power-options-line .shiny-options-group { display: flex; gap: 12px; }
+.power-options-line .radio-inline, .power-options-line .form-check-inline { margin: 0 !important; }
+.pa-k-note { color: #6b7280; font-size: 13px; white-space: nowrap; }
 .scenarios-inline {
   display: flex;
   align-items: center;
@@ -1698,28 +1705,19 @@ input[type=number] {
 }
 .card-details > summary { cursor: pointer; }
 .card-details:not([open]) > summary { margin-bottom: 0; }
-.card-zoom-toolbar { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
-.card-zoom-open { display: inline-flex; align-items: center; gap: 6px; }
-.card-zoom-close { display: none; }
-/* z-index below Bootstrap modals (1055) so the outcome/boxplot modals open above the enlarged cards */
-#card-rows-wrap.zoomed { position: fixed; inset: 0; z-index: 1040; background: #f8fafc; overflow: auto; padding: 64px 24px 24px; }
-#card-rows-wrap.zoomed .card-zoom-close {
-  display: inline-flex; align-items: center; gap: 8px;
-  position: fixed; top: 14px; right: 24px; z-index: 1041;
-  background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px;
-  padding: 6px 16px; font-size: 0.85rem; font-weight: 600; line-height: 1.2;
-  box-shadow: 0 4px 14px rgba(15,23,42,0.18);
-}
-#card-rows-wrap.zoomed .card-zoom-close:hover { background: #f1f5f9; border-color: #94a3b8; }
-/* In the enlarged view the control row (plots, heatmap, saving) stays reachable in the first line, left aligned. */
-body.cards-zoomed .power-controls-row1 {
-  position: fixed; top: 12px; left: 20px; z-index: 1041;
-  max-width: calc(100vw - 160px); padding: 2px 0; background: #f8fafc;
-}
-#card-rows-wrap.zoomed .card-zoom-close:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0f766e, 0 4px 14px rgba(15,23,42,0.18);
-}
+
+/* compact result header */
+.dashboard-header { padding: 0.65rem 0.9rem 0.6rem 0.9rem; margin-bottom: 0.6rem; }
+.dashboard-title { font-size: 1.05rem; }
+.dashboard-subtitle { font-size: 0.8rem; margin-bottom: 0.5rem; }
+.summary-strip { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 0.4rem; }
+.summary-pill { padding: 0.3rem 0.6rem; }
+.summary-pill-label { margin-bottom: 0; }
+.summary-pill-value { font-size: 0.9rem; }
+.results-empty-state { padding: 10px 14px; }
+.tab-content > .tab-pane { padding-top: 8px; }
+.power-controls { margin-bottom: 6px; }
+
 .sr-only {
   position: absolute;
   width: 1px; height: 1px;
@@ -2289,36 +2287,6 @@ if (window.Shiny) {
   }).observe(document.documentElement, { childList: true, subtree: true });  // not document.body: this script may run in the head
 })();
 
-// Enlarge the result cards to the full window and back (same cards, all buttons keep working).
-(function() {
-  function wrap() { return document.getElementById('card-rows-wrap'); }
-  function setZoom(on) {
-    var w = wrap();
-    if (!w) return;
-    w.classList.toggle('zoomed', on);
-    document.body.classList.toggle('cards-zoomed', on);
-    document.body.style.overflow = on ? 'hidden' : '';
-    if (on) {
-      w.setAttribute('role', 'dialog');
-      w.setAttribute('aria-modal', 'true');
-      w.setAttribute('aria-label', 'Result cards, enlarged');
-      var c = w.querySelector('.card-zoom-close');
-      if (c) c.focus();
-    } else {
-      w.removeAttribute('role');
-      w.removeAttribute('aria-modal');
-      w.removeAttribute('aria-label');
-    }
-  }
-  document.addEventListener('click', function(e) {
-    if (e.target.closest('.card-zoom-open')) setZoom(true);
-    else if (e.target.closest('.card-zoom-close')) setZoom(false);
-  });
-  document.addEventListener('keydown', function(e) {
-    var w = wrap();
-    if (e.key === 'Escape' && w && w.classList.contains('zoomed') && !document.querySelector('.modal.show')) setZoom(false);
-  });
-})();
   ")),
 
 
@@ -2370,12 +2338,15 @@ if (window.Shiny) {
           downloadButton("download_results_docx", "Save PDF + LaTeX",
             class = "btn btn-outline-secondary btn-sm")
         ),
-        div(style = "margin-top:6px;",
-          uiOutput("pa_criterion_ui")
-        ),
-        div(class = "scenarios-inline",
-          numericInput("n_rows", NULL, value = 1, min = 1, max = 30, width = "55px"),
-          tags$span("scenarios")
+        div(class = "power-controls-row2 power-options-line",
+          uiOutput("pa_criterion_ui", inline = TRUE),
+          tags$div(class = "btn-sep"),
+          div(class = "scenarios-inline",
+            numericInput("n_rows", NULL, value = 1, min = 1, max = 30, width = "55px"),
+            tags$span("scenarios")
+          ),
+          tags$div(class = "btn-sep"),
+          uiOutput("pa_k_ui", inline = TRUE)
         )
       ),
       uiOutput("card_grid")
@@ -3037,6 +3008,11 @@ server <- function(input, output, session) {
 
   pa_bf_type_rv <- reactiveVal("ha_vs_ubm")
   observeEvent(input$pa_bf_type, { pa_bf_type_rv(input$pa_bf_type) }, ignoreInit = FALSE)
+
+  output$pa_k_ui <- renderUI({
+    k <- max(1L, safe_num(as.integer(confirmed_n_cols()), 1L))
+    tags$span(class = "pa-k-note", paste0(k, if (k == 1) " prediction" else " predictions"))
+  })
 
   output$pa_criterion_ui <- renderUI({
     unblock_trigger()
@@ -5504,14 +5480,7 @@ server <- function(input, output, session) {
     tagList(
       uiOutput("card_grid_header"),
       uiOutput("card_grid_empty_state"),
-      div(class = "card-zoom-toolbar",
-        tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-open",
-                    `aria-label` = "Show the result cards enlarged in the full window",
-                    icon("expand"), "Enlarge cards")
-      ),
       div(id = "card-rows-wrap",
-        tags$button(type = "button", class = "btn btn-outline-secondary btn-sm card-zoom-close",
-                    `aria-label` = "Close the enlarged view", icon("xmark"), "Close"),
         {
           n_rows <- n_rows_d()
           lapply(seq_len(n_rows), function(r)
