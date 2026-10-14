@@ -3760,19 +3760,11 @@ server <- function(input, output, session) {
   # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
   freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE) {
     rule_any <- identical(input$conv_rule, "any")
-    if (!outside_ha(flag_n)) {
-      if (!rule_any || n_pred <= 1) return("Conventional power")
-      return(if (upto) paste0("Power: at least one of first ", n_pred, " tests significant")
-             else "Power: at least one test significant")
-    }
-    if (n_pred <= 1) return("Probability test significant")
-    if (rule_any) {
-      if (upto) paste0("Probability at least one of first ", n_pred, " tests significant")
-      else "Probability at least one of first k tests significant"
-    } else {
-      if (upto) paste0("Probability first ", n_pred, " tests all significant")
-      else "Probability first k tests all significant"
-    }
+    inside   <- !outside_ha(flag_n)
+    if (n_pred <= 1) return(if (inside) "Conventional power" else "Probability test significant")
+    head <- if (inside) "Power: " else "Probability "
+    what <- if (rule_any) "at least one of first " else "all of first "
+    paste0(head, what, if (upto) n_pred else "k", " tests significant")
   }
   freq_full_name   <- function(n_pred, upto = FALSE) {
     if (outside_ha(n_pred)) return(freq_metric_name(n_pred, upto = upto))
