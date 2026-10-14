@@ -3318,8 +3318,13 @@ server <- function(input, output, session) {
     any(outside)
   }
   bf_metric_name   <- function(n_pred) if (outside_ha(n_pred)) "Bayes factor support" else "Bayes factor power"
-  freq_metric_name <- function(n_pred) if (outside_ha(n_pred)) "Rejection probability" else "Conventional power"
-  freq_full_name   <- function(n_pred) paste0(freq_metric_name(n_pred), " (all tests significant)")
+  # Name of the frequentist number: Conventional power while every theta is inside H_A,
+  # otherwise a neutral description (flag_n: how many predictions decide the switch).
+  freq_metric_name <- function(n_pred, flag_n = n_pred) {
+    if (!outside_ha(flag_n)) return("Conventional power")
+    if (n_pred > 1) "Probability all tests significant" else "Probability test significant"
+  }
+  freq_full_name   <- function(n_pred) if (outside_ha(n_pred)) freq_metric_name(n_pred) else "Conventional power (all tests significant)"
   prob_axis_name   <- function(n_pred) if (outside_ha(n_pred)) "Probability" else "Power"
 
   sync_all_columns <- function() {
@@ -5330,7 +5335,7 @@ server <- function(input, output, session) {
               h1_boundary  = stored[[paste0("col_", c, "_h1_ref")]],
               offset       = h1_wiggle_val,
               power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
-              freq_label   = freq_metric_name(c),
+              freq_label   = freq_metric_name(c, n_cols),
               mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
               mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
               mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,
