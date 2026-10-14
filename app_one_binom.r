@@ -2350,12 +2350,12 @@ if (window.Shiny) {
             class = "btn btn-outline-secondary btn-sm")
         ),
         div(class = "power-controls-row2 power-options-line",
-          uiOutput("pa_criterion_ui", inline = TRUE),
-          tags$div(class = "btn-sep"),
           div(class = "scenarios-inline",
             numericInput("n_rows", NULL, value = 1, min = 1, max = 30, width = "55px"),
             tags$span("scenarios")
           ),
+          tags$div(class = "btn-sep"),
+          uiOutput("pa_criterion_ui", inline = TRUE)
         )
       ),
       uiOutput("card_grid")
