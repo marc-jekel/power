@@ -29,9 +29,9 @@ Two variants are provided depending on study design:
 - CSV export of all results
 - Session save and restore
 
-A live version is available at https://modeling-for-everyone.space/posts/bf_power/
+A live version is available at https://modeling-for-everyone.eu/posts/bf_power/
 
-App manuals are available at https://osf.io/w9pjz/
+App manuals (PDF and LaTeX source) are in the [`manuals/`](manuals/) folder.
 
 ## Citation
 
