@@ -19,7 +19,7 @@ sizes.
 hypotheses about binomial proportions, covering both frequentist and Bayesian
 (Bayes factor) power analysis for joint order-constrained models — the same
 computational core used by the companion Shiny apps at
-<https://modeling-for-everyone.space/posts/bf_power/>, extracted so it can be
+<https://modeling-for-everyone.eu/posts/bf_power/>, extracted so it can be
 called from a script rather than a browser.
 
 > Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in preparation).
