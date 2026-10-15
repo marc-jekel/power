@@ -60,13 +60,20 @@ A sidebar holds the inputs below, and four tabs form the main panel. Each tab st
 
 \subsection*{Sidebar}
 
+The sidebar changes with the active tab. All tabs show the number of predictions, the warnings, and the session controls.
+
 \begin{itemize}
   \item \textit{Number of predictions $k$.} This input sets how many predictions the study makes. For a large $k$ or many scenarios, a dialog warns about the computing time and lets you adjust both numbers. If a required field is empty when you click \textit{Compute results}, the dialog ``Missing input'' names it.
+  \item \textit{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target), and a note on whether you need Bonferroni.
+  \item \textit{Session.} \textit{Save} downloads all inputs as an \texttt{.rds} file, and \textit{Restore} loads such a file. \textit{Save} becomes active after you change an input.
+\end{itemize}
+
+The Predictions and assumptions tab adds \textit{Set all} and \textit{Minimum separation} (see below). The Power and Sample size tabs add the following inputs, a panel with the maximum possible Bayes factor for each comparison, and the settings under Advanced Settings:
+
+\begin{itemize}
   \item \textit{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
   \item \textit{Type I error rate $\alpha$} (default .05) applies to conventional power only.
   \item \textit{Conventional test} (conjunction or disjunction) and \textit{Bonferroni correction}. The conjunction rule needs no Bonferroni correction (Rubin, 2021); the option stays available for comparison.
-  \item \textit{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target), and a note on whether you need Bonferroni.
-  \item \textit{Session.} \textit{Save} downloads all inputs as an \texttt{.rds} file, and \textit{Restore} loads such a file. \textit{Save} becomes active after you change an input.
 \end{itemize}
 
 \subsection*{Predictions and Assumptions Tab}
