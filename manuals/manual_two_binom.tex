@@ -10,15 +10,16 @@
 \usepackage{setspace}
 
 \hypersetup{hidelinks}
+\urlstyle{same}
 
 \shorttitle{Two-Group Binomial App Manual}
 
 \begin{document}
-\onehalfspacing
+\doublespacing
 
 \begin{center}
-  {\Large\bfseries Supplement: User Manual of the Two-Group Binomial Bayes Factor Power App}\\[0.4em]
-  Version 0.1 (beta)
+  {\bfseries Supplement: User Manual of the Two-Group Binomial Bayes Factor Power App}\\[0.8em]
+  \normalfont Version 0.1 (beta)
 \end{center}
 \medskip
 
@@ -34,11 +35,11 @@ Prediction $i$ compares a control probability $\theta_{c,i}$ with a treatment pr
 
 \subsection*{Bayes Factors}
 
-For each prediction $i$, the app computes three Bayes factors: $H_A$ against the UBM, $H_0$ against the UBM, and $H_A$ against $H_0$. Each Bayes factor is the ratio of two marginal likelihoods. The joint Bayes factor multiplies the single-prediction Bayes factors,
+For each prediction $i$, the app computes three Bayes factors (BF): $H_A$ against the UBM, $H_0$ against the UBM, and $H_A$ against $H_0$. Each Bayes factor is the ratio of two marginal likelihoods. The joint Bayes factor multiplies the single-prediction Bayes factors,
 \[
   \mathrm{BF}(jH_A\,\text{vs UBM}) = \prod_{i=1}^{k} \mathrm{BF}(H_{A,i}\,\text{vs UBM}).
 \]
-Bayes factor power is the probability that the chosen joint Bayes factor exceeds the threshold $\tau$ (Weiss, 1997; De Santis, 2004; Sch\"{o}nbrodt \& Wagenmakers, 2018). The app enumerates all outcomes, sums the probabilities of those with a Bayes factor above $\tau$, and, for $k > 1$, convolves the distributions of the single Bayes factors on a grid of bin width $h$.
+Bayes factor power is the probability that the chosen joint Bayes factor exceeds the threshold $\tau$ (De Santis, 2004; Sch\"{o}nbrodt \& Wagenmakers, 2018; Weiss, 1997). The app enumerates all outcomes, sums the probabilities of those with a Bayes factor above $\tau$, and, for $k > 1$, convolves the distributions of the single Bayes factors on a grid of bin width $h$.
 
 \subsection*{Conventional Power}
 
@@ -62,7 +63,7 @@ A sidebar holds the inputs below, and four tabs form the main panel. Each tab st
 \begin{itemize}
   \item \textbf{Number of predictions $k$.} An empty field stays empty. If a required field is empty when you click \textbf{Compute results}, the dialog ``Missing input'' names it. For a large $k$ or many scenarios, a dialog warns about the computing time and lets you adjust both numbers.
   \item \textbf{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
-  \item \textbf{Type I error rate $\alpha$} (default 0.05) applies to conventional power only.
+  \item \textbf{Type I error rate $\alpha$} (default .05) applies to conventional power only.
   \item \textbf{Conventional test} (conjunction or disjunction) and \textbf{Bonferroni correction}. The conjunction rule needs no Bonferroni correction (Rubin, 2021); the option stays available for comparison.
   \item \textbf{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target), and a note on whether you need Bonferroni.
   \item \textbf{Session.} \textbf{Save} downloads all inputs as an \texttt{.rds} file, and \textbf{Restore} loads such a file. \textbf{Save} becomes active after you change an input.
@@ -86,7 +87,7 @@ Each scenario row has its own $N$ per group input and a \textbf{Show plot} butto
 
 \subsection*{Sample Size (Given Target Power) Tab}
 
-The tab finds the smallest $N$ per group that reaches the \textbf{Target power} (for example 0.80) up to \textbf{Max $N$}. A binary search finds a candidate, and a stability check confirms that the target also holds for the next 10 values of $N$, because discrete models can zigzag (Kelter \& Pawel, 2025). The result table lists the minimum $N$ for Bayes factor power and for conventional power, each with the power reached and the total number of participants. A plot below shows the Bayes factor distribution at the found $N$, and a radio button selects the Bayes factor. The tab offers the same Competing hypotheses choice as the Power tab.
+The tab finds the smallest $N$ per group that reaches the \textbf{Target power} (for example .80) up to \textbf{Max $N$}. A binary search finds a candidate, and a stability check confirms that the target also holds for the next 10 values of $N$, because discrete models can zigzag (Kelter \& Pawel, 2025). The result table lists the minimum $N$ for Bayes factor power and for conventional power, each with the power reached and the total number of participants. A plot below shows the Bayes factor distribution at the found $N$, and a radio button selects the Bayes factor. The tab offers the same Competing hypotheses choice as the Power tab.
 
 \subsection*{Data Analysis Tab}
 
@@ -108,11 +109,15 @@ The project website (\url{https://modeling-for-everyone.eu/posts/bf_power/}) hos
 
 \section*{Accessibility}
 
-Input fields have accessible names for screen readers, and the app announces loading and computing messages. Text contrast meets WCAG AA, the app skips animations if the system asks to reduce motion, and you can use all dialogs with the keyboard. Plots are graphical; the CSV export and the cards give the numbers.
+Input fields have accessible names for screen readers, and the app announces loading and computing messages. Text contrast meets Web Content Accessibility Guidelines (WCAG) level AA, the app skips animations if the system asks to reduce motion, and you can use all dialogs with the keyboard. Plots are graphical; the CSV export and the cards give the numbers.
 
 \section*{Notation}
 
-\begin{tabular}{@{}p{3.2cm}p{11cm}@{}}
+Table~\ref{tab:notation} lists the symbols.
+
+\begin{table}[ht]
+\caption{Notation}\label{tab:notation}
+\begin{tabular}{@{}p{3.2cm}p{10cm}@{}}
 \toprule
 Symbol & Meaning \\
 \midrule
@@ -126,35 +131,37 @@ UBM & Unconstrained baseline model \\
 $jH_A$, $jH_0$ & Joint alternative and joint null hypothesis over all $k$ predictions \\
 \bottomrule
 \end{tabular}
+\end{table}
 
 \section*{Example: Reproducing a Table of the Article}
 
-This example reproduces the lower part of the table ``Deteriorating Power (top) and Increasing Bayes Factor Power (bottom) with Multiple Treatment-vs-Control Conditions''. It uses $\theta_c = 0.5$, $\theta_t = 0.6$, the boundary $\delta_0 = 0$, and $\tau = 10$. These are the defaults of the app.
+This example reproduces the lower part of the table ``Deteriorating Power (top) and Increasing Bayes Factor Power (bottom) with Multiple Treatment-vs-Control Conditions''. It uses $\theta_c = .5$, $\theta_t = .6$, the boundary $\delta_0 = 0$, and $\tau = 10$. These are the defaults of the app.
 \begin{enumerate}
   \item Open the app and enter $k = 30$ under Number of predictions.
   \item Open the Power tab and set \textbf{scenarios} to 3.
   \item Set the sample size per group to 20, 40, and 100, one value for each scenario row (new rows start with other values).
   \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
-  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
+  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). Table~\ref{tab:example} shows the values you should find.
 \end{enumerate}
-\begin{center}
+\begin{table}[ht]
+\caption{Bayes Factor Power Reproduced in the App for Treatment-vs-Control Predictions}\label{tab:example}
 \begin{tabular}{rrrr}
 \toprule
 $N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
 \midrule
-20 & 0.199 & 0.554 & 0.766 \\
-40 & 0.393 & 0.843 & 0.974 \\
-100 & 0.795 & 0.996 & 1.000 \\
+20 & .199 & .554 & .766 \\
+40 & .393 & .843 & .974 \\
+100 & .795 & .996 & 1.000 \\
 \bottomrule
 \end{tabular}
-\end{center}
+\end{table}
 
 \section*{References}
 
 \begin{list}{}{\leftmargin=0.5in \itemindent=-0.5in \itemsep=0pt \parsep=0pt}
   \item De Santis, F. (2004). Statistical evidence and sample size determination for Bayesian hypothesis testing. \textit{Journal of Statistical Planning and Inference, 124}(1), 121--144. \url{https://doi.org/10.1016/S0378-3758(03)00198-8}
-  \item Jekel, M., Regenwetter, M., Cavagnaro, D.~R., \& Chen, M. (2026). \textit{You may not be so powerless after all: Hold that sample size.} Manuscript in preparation.
-  \item Kelter, R., \& Pawel, S. (2025). \textit{Bayesian power and sample size calculations for Bayes factors in the binomial setting.} arXiv preprint. \url{https://arxiv.org/abs/2502.02914}
+  \item Jekel, M., Regenwetter, M., Cavagnaro, D.~R., \& Chen, M. (2026). \textit{You may not be so powerless after all: Hold that sample size} [Manuscript in preparation].
+  \item Kelter, R., \& Pawel, S. (2025). \textit{Bayesian power and sample size calculations for Bayes factors in the binomial setting}. arXiv. \url{https://arxiv.org/abs/2502.02914}
   \item Lee, M.\ D., \& Wagenmakers, E.-J. (2014). \textit{Bayesian cognitive modeling: A practical course.} Cambridge University Press.
   \item Rubin, M. (2021). When to adjust alpha during multiple testing: A consideration of disjunction, conjunction, and individual testing. \textit{Synthese, 199}, 10969--11000. \url{https://doi.org/10.1007/s11229-021-03276-4}
   \item Sch\"{o}nbrodt, F.\ D., \& Wagenmakers, E.-J. (2018). Bayes factor design analysis: Planning for compelling evidence. \textit{Psychonomic Bulletin \& Review, 25}(1), 128--142. \url{https://doi.org/10.3758/s13423-017-1230-y}
