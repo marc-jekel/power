@@ -90,30 +90,6 @@ The tab finds the smallest $N$ that reaches the \textbf{Target power} (for examp
 
 For each prediction, enter the observed successes and the total number $N$ of observations. At the top, \textbf{N (per prediction)} sets one sample size and \textbf{Apply to all} copies it to all predictions. The table shows the three Bayes factors for each prediction and, for $k > 1$, a \textbf{Joint} row with the product. You can sort it by prediction or by any Bayes factor, ascending or descending.
 
-\section*{Example: Reproducing a Table and a Figure of the Article}
-
-This example reproduces the table ``Bayes Factor Power to Support $jH_A$ (over UBM) with Multiple Joint Predictions'' and the figure ``Power and Bayes Factor Power ($\tau = 10$) for Multiple Joint Predictions''. Both use $H_0\colon \theta \leq 0.5$, $H_A\colon \theta \gg 0.5$, and the assumed effect $\theta_A = 0.6$. These are the defaults of the app, as is $\tau = 10$.
-\begin{enumerate}
-  \item Open the app and enter $k = 30$ under Number of predictions.
-  \item Open the Power tab and set \textbf{scenarios} to 4.
-  \item Set the sample size per prediction to 5, 10, 20, and 100, one value for each scenario row (new rows start with other values).
-  \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
-  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
-  \item Click \textbf{Power curves}. The plot shows power and Bayes factor power for $N = 5$, 10, 20, and 100 and $k = 1, \ldots, 30$. For the figure with $\tau = 100$, set $\tau$ to 100 and compute again.
-\end{enumerate}
-\begin{center}
-\begin{tabular}{rrrr}
-\toprule
-$N$ & $k = 6$ & $k = 15$ & $k = 30$ \\
-\midrule
-5 & 0.101 & 0.319 & 0.469 \\
-10 & 0.192 & 0.561 & 0.778 \\
-20 & 0.391 & 0.847 & 0.976 \\
-100 & 0.975 & 1.000 & 1.000 \\
-\bottomrule
-\end{tabular}
-\end{center}
-
 \section*{Advanced Settings}
 
 The sidebar shows these settings on the Power and Sample size tabs.
@@ -146,6 +122,30 @@ UBM & Unconstrained baseline model \\
 $jH_A$, $jH_0$ & Joint alternative and joint null hypothesis over all $k$ predictions \\
 \bottomrule
 \end{tabular}
+
+\section*{Example: Reproducing a Table and a Figure of the Article}
+
+This example reproduces the table ``Bayes Factor Power to Support $jH_A$ (over UBM) with Multiple Joint Predictions'' and the figure ``Power and Bayes Factor Power ($\tau = 10$) for Multiple Joint Predictions''. Both use $H_0\colon \theta \leq 0.5$, $H_A\colon \theta \gg 0.5$, and the assumed effect $\theta_A = 0.6$. These are the defaults of the app, as is $\tau = 10$.
+\begin{enumerate}
+  \item Open the app and enter $k = 30$ under Number of predictions.
+  \item Open the Power tab and set \textbf{scenarios} to 4.
+  \item Set the sample size per prediction to 5, 10, 20, and 100, one value for each scenario row (new rows start with other values).
+  \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
+  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
+  \item Click \textbf{Power curves}. The plot shows power and Bayes factor power for $N = 5$, 10, 20, and 100 and $k = 1, \ldots, 30$. For the figure with $\tau = 100$, set $\tau$ to 100 and compute again.
+\end{enumerate}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+$N$ & $k = 6$ & $k = 15$ & $k = 30$ \\
+\midrule
+5 & 0.101 & 0.319 & 0.469 \\
+10 & 0.192 & 0.561 & 0.778 \\
+20 & 0.391 & 0.847 & 0.976 \\
+100 & 0.975 & 1.000 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \section*{References}
 

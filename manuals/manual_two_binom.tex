@@ -90,28 +90,6 @@ The tab finds the smallest $N$ per group that reaches the \textbf{Target power} 
 
 For each prediction, enter the observed successes and the number of observations $N$ in each group. At the top, \textbf{N (control)} and \textbf{N (treatment)} set the group sizes and \textbf{Apply to all} copies it to all predictions. The table shows the three Bayes factors for each prediction and, for $k > 1$, a \textbf{Joint} row with the product. You can sort it by prediction or by any Bayes factor, ascending or descending.
 
-\section*{Example: Reproducing a Table of the Article}
-
-This example reproduces the lower part of the table ``Deteriorating Power (top) and Increasing Bayes Factor Power (bottom) with Multiple Treatment-vs-Control Conditions''. It uses $\theta_c = 0.5$, $\theta_t = 0.6$, the boundary $\delta_0 = 0$, and $\tau = 10$. These are the defaults of the app.
-\begin{enumerate}
-  \item Open the app and enter $k = 30$ under Number of predictions.
-  \item Open the Power tab and set \textbf{scenarios} to 3.
-  \item Set the sample size per group to 20, 40, and 100, one value for each scenario row (new rows start with other values).
-  \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
-  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
-\end{enumerate}
-\begin{center}
-\begin{tabular}{rrrr}
-\toprule
-$N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
-\midrule
-20 & 0.199 & 0.554 & 0.766 \\
-40 & 0.393 & 0.843 & 0.974 \\
-100 & 0.795 & 0.996 & 1.000 \\
-\bottomrule
-\end{tabular}
-\end{center}
-
 \section*{Advanced Settings}
 
 The sidebar shows these settings on the Power and Sample size tabs.
@@ -146,6 +124,28 @@ UBM & Unconstrained baseline model \\
 $jH_A$, $jH_0$ & Joint alternative and joint null hypothesis over all $k$ predictions \\
 \bottomrule
 \end{tabular}
+
+\section*{Example: Reproducing a Table of the Article}
+
+This example reproduces the lower part of the table ``Deteriorating Power (top) and Increasing Bayes Factor Power (bottom) with Multiple Treatment-vs-Control Conditions''. It uses $\theta_c = 0.5$, $\theta_t = 0.6$, the boundary $\delta_0 = 0$, and $\tau = 10$. These are the defaults of the app.
+\begin{enumerate}
+  \item Open the app and enter $k = 30$ under Number of predictions.
+  \item Open the Power tab and set \textbf{scenarios} to 3.
+  \item Set the sample size per group to 20, 40, and 100, one value for each scenario row (new rows start with other values).
+  \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
+  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
+\end{enumerate}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+$N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
+\midrule
+20 & 0.199 & 0.554 & 0.766 \\
+40 & 0.393 & 0.843 & 0.974 \\
+100 & 0.795 & 0.996 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \section*{References}
 
