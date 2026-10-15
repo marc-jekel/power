@@ -68,7 +68,7 @@ A sidebar holds the inputs below, and four tabs form the main panel. Each tab st
 
 \subsection*{Predictions and Assumptions Tab}
 
-The table has one row per prediction. Choose the \textbf{direction} ($\geq$ or $\leq$) and the \textbf{threshold} $\theta_{0,i}$; the table then shows $H_A$ and $H_0$. The \textbf{assumed true effect} $\hat{\theta}_i$ (denoted $\theta_A$ in Jekel et al., 2026) is the proportion you expect. The header shows the \textbf{maximum possible Bayes factor} for the joint result and for each prediction. A $\tau$ above this maximum never occurs. In the sidebar, \textbf{Set all} copies one assumed value, the direction, and the threshold to all predictions, and \textbf{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
+The table has one row per prediction. Choose the \textbf{direction} ($\geq$ or $\leq$) and the \textbf{threshold} $\theta_{0,i}$; the table then shows $H_A$ and $H_0$. The \textbf{assumed true effect} $\hat{\theta}_i$ (denoted $\theta_A$ in Jekel et al., 2026) is the proportion you expect. The header shows the \textbf{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ can never be reached. In the sidebar, \textbf{Set all} copies one assumed value, the direction, and the threshold to all predictions, and \textbf{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
 
 \subsection*{Power (Given Sample Size) Tab}
 
