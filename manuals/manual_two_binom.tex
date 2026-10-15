@@ -22,95 +22,118 @@
 
 \section*{Overview}
 
-The Two-Group Binomial App is an interactive Shiny application for Bayesian power analysis in studies that compare a treatment group with a control group on binary outcomes. Researchers specify $k$ directional predictions, each about the difference in outcome probabilities between the groups, and the app computes the probability that a given sample size yields a Bayes factor above a threshold for all predictions jointly. It reports Bayes factor power (for the product Bayes factor) and conventional power (all two-sample tests significant, or at least one), with interactive plots and PDF, LaTeX, and CSV exports. Sample sizes are per group per prediction: $N = 30$ means 30 observations in each group for each prediction, so $2 \times k \times N$ observations in total.
+The Two-Group Binomial App plans sample sizes for studies that compare a treatment group with a control group on binary outcomes. You specify $k$ directional predictions, each about the difference in outcome probabilities between the groups. The app computes Bayes factor power, the probability that the joint Bayes factor exceeds a threshold, and conventional power (all tests significant, or at least one). It plots the results and exports them as PDF, \LaTeX{}, and CSV. Sample sizes refer to one group and one prediction: $N = 30$ means 30 observations per group and prediction, so $2 \times k \times N$ observations in total.
 
 \section*{Key Concepts}
 
 \subsection*{Hypotheses}
 
-Prediction $i$ compares a control probability $\theta_{c,i}$ with a treatment probability $\theta_{t,i}$ (notation of Jekel et al., 2026). The user specifies $H_{A,i}\colon \theta_{t,i} - \theta_{c,i} \geq \delta_{0,i}$ (or $\leq$) with boundary difference $\delta_{0,i}$ (often 0); the null $H_{0,i}$ is the complement. The prior under each hypothesis is uniform over the part of $[0,1]^2$ that satisfies it. The unrestricted reference model, the \emph{unconstrained baseline model} (UBM), is uniform over $[0,1]^2$.
+Prediction $i$ compares a control probability $\theta_{c,i}$ with a treatment probability $\theta_{t,i}$ (notation of Jekel et al., 2026). You specify $H_{A,i}\colon \theta_{t,i} - \theta_{c,i} \geq \delta_{0,i}$ (or $\leq$) with boundary difference $\delta_{0,i}$ (often 0). The null $H_{0,i}$ is the complement. Both priors are uniform over their region of $[0,1]^2$. The unconstrained baseline model (UBM) is uniform over $[0,1]^2$.
 
 \subsection*{Bayes Factors}
 
-All results refer to the joint prediction. The joint Bayes factor of $jH_A$ against the UBM is the product of the Bayes factors of the single predictions,
+For each prediction $i$, the app computes three Bayes factors: $H_A$ against the UBM, $H_0$ against the UBM, and $H_A$ against $H_0$. Each Bayes factor is the ratio of two marginal likelihoods. The joint Bayes factor multiplies the single-prediction Bayes factors,
 \[
-  \mathrm{BF}(jH_A\,\text{vs UBM}) = \prod_{i=1}^{k} \mathrm{BF}(H_{A,i}\,\text{vs UBM}),
+  \mathrm{BF}(jH_A\,\text{vs UBM}) = \prod_{i=1}^{k} \mathrm{BF}(H_{A,i}\,\text{vs UBM}).
 \]
-where each factor is the ratio of the marginal likelihoods of $H_{A,i}$ and the UBM. Alternatively, $jH_A$ can be compared with the joint null $jH_0$ (Competing hypotheses). Bayes factor power is the probability that the chosen joint Bayes factor exceeds the threshold $\tau$, computed by enumerating the outcomes (exact binomial; outcomes with negligible probability are skipped, see Outcome precision) and summing the probabilities of those whose Bayes factor exceeds $\tau$. For $k > 1$ the distribution of the product is obtained by convolution on a grid of bin width $h$ (see Advanced settings). The single-prediction Bayes factors, including $\mathrm{BF}(H_{0,i}\,\text{vs UBM})$ and $\mathrm{BF}(H_{A,i}\,\text{vs }H_{0,i})$ are also shown, in the Data analysis tab and on the cards. The term Bayes factor power follows the Bayes factor design analysis literature (Weiss, 1997; De Santis, 2004; Sch\"{o}nbrodt \& Wagenmakers, 2018).
+Bayes factor power is the probability that the chosen joint Bayes factor exceeds the threshold $\tau$ (Weiss, 1997; De Santis, 2004; Sch\"{o}nbrodt \& Wagenmakers, 2018). The app enumerates all outcomes, sums the probabilities of those with a Bayes factor above $\tau$, and, for $k > 1$, convolves the distributions of the single Bayes factors on a grid of bin width $h$.
 
 \subsection*{Conventional Power}
 
-Each prediction is tested with a one-sided two-sample test of proportions (normal approximation). Conventional power refers to the decision rule chosen under Conventional test in the sidebar:
+Conventional power depends on the decision rule you choose under Conventional test in the sidebar. The two-group app tests each prediction with a one-sided two-sample test of proportions (normal approximation).
 \begin{itemize}
-  \item All tests significant (conjunction), the default. A result counts only if every one of the $k$ tests is significant at level $\alpha$. For independent data the power is the product of the individual powers and decreases with $k$. No correction of $\alpha$ is needed, because the overall conclusion requires every single test to be significant (an intersection--union test of the null hypothesis that at least one prediction is false; Rubin, 2021).
-  \item At least one test significant (disjunction). One significant test is enough; the tested null hypothesis is that all predictions are false. The power is $1-\prod_i(1-\text{power}_i)$. Every test is another chance to reject, so the familywise Type I error rate grows with $k$ (to $1-(1-\alpha)^k$ without correction; Rubin, 2021). The app therefore ticks Bonferroni correction ($\alpha/k$ per test) automatically with this rule and unticks it when you switch back; you can change the tick afterwards.
+  \item All tests significant (conjunction), the default. A result counts only if all $k$ tests are significant at level $\alpha$. For independent data, the power is the product of the single powers and falls as $k$ grows. This rule needs no correction of $\alpha$ (Rubin, 2021): it tests the null hypothesis that at least one prediction is false, and every single test must reject.
+  \item At least one test significant (disjunction). One significant test suffices, and the tested null hypothesis says that all predictions are false. The power is $1-\prod_i(1-\text{power}_i)$. Each test adds a chance to reject, so the familywise Type I error rate grows to $1-(1-\alpha)^k$ (Rubin, 2021). The app therefore ticks Bonferroni correction ($\alpha/k$ per test) when you choose this rule, and you can untick it.
 \end{itemize}
-The rule affects only the conventional power; the Bayes factor results always refer to all predictions holding jointly. With Bonferroni, the disjunction power can zigzag over $k$ and $N$, because the counts are discrete and the number of successes needed for significance changes in whole steps.
+The rule changes only the conventional power. The Bayes factors always refer to all predictions jointly. With Bonferroni, the disjunction power can zigzag, because the number of successes needed for significance changes in whole steps.
 
 \subsection*{When the Assumed Effect Lies Outside $H_A$}
 
-Power is the probability of finding evidence for $H_A$ when $H_A$ is true. If an assumed true effect lies outside $H_A$ for at least one prediction (the boundary itself belongs to $H_0$), the same computation shows how often the data support $H_A$ although the theory is false for that prediction. The app says so with the blue note ``Not a power analysis'' and renames its output: ``Power'' becomes ``Support'' (including tab names and the target field), ``Bayes factor power'' becomes ``Bayes factor support'', and conventional power is labelled ``Probability'' that the tests are significant, and the $y$-axis of plots reads ``Probability''. The numbers are computed exactly as before. In the sample-size search, support can rise with $N$ at first and fall again; the app then searches a grid of $N$, reports the ``First $N$'' that reaches the target together with the window of $N$ in which it holds, and adds the note ``Caution: not a sample-size recommendation''. A high joint Bayes factor does not show that every prediction is correct, so check the single-prediction Bayes factors.
+Power describes the case in which $H_A$ is true. If you assume an effect outside $H_A$ for at least one prediction (the boundary itself belongs to $H_0$), the same computation shows how often the data favor $H_A$ although the theory is false for that prediction. The app then shows the note ``Not a power analysis'' and renames its output: ``Power'' becomes ``Support'', ``Bayes factor power'' becomes ``Bayes factor support'', and conventional power becomes a ``Probability'' of significant tests. The numbers stay the same. In the sample size search, support can rise with $N$ and then fall again. The app then searches a grid of $N$, reports the ``First $N$'' that reaches the target and the window of $N$ in which it holds, and adds the note ``Caution: not a sample-size recommendation''. A high joint Bayes factor does not show that every prediction is correct, so check the single-prediction Bayes factors.
 
 \section*{App Interface}
 
-The app has a left sidebar with the inputs below and four tabs in the main panel. Every tab starts with a header box that names the analysis.
+A sidebar holds the inputs below, and four tabs form the main panel. Each tab starts with a header box that names the analysis.
 
 \subsection*{Sidebar}
 
 \begin{itemize}
-  \item \textbf{Number of predictions $k$.} Type freely; an empty field is not reset. If a required field is empty when you press \textbf{Compute results}, a dialog named ``Missing input'' tells you which one.
-  \item \textbf{BF evidence threshold $\tau$.} Common choices (Lee \& Wagenmakers, 2014): 3 (moderate), 10 (strong), 30 (very strong evidence).
-  \item \textbf{Type I error rate $\alpha$} (default 0.05), used only for conventional power.
-  \item \textbf{Conventional test} (conjunction or disjunction) and \textbf{Bonferroni correction}. Bonferroni is not needed for the conjunction rule (Rubin, 2021); the option is kept for comparison and an info note says so.
-  \item \textbf{Warnings}: the note ``Not a power analysis''; a warning if $\tau$ exceeds the maximum possible Bayes factor, so that no sample size can reach the target; and a note on whether Bonferroni is needed for the chosen test.
-  \item \textbf{Session}: \textbf{Save} downloads an \texttt{.rds} snapshot of all inputs, \textbf{Restore} loads one. \textbf{Save} is active only after an input has changed. If you enter a large number of predictions and scenarios, a dialog warns that the computation can take long and lets you adjust both numbers before you proceed.
+  \item \textbf{Number of predictions $k$.} An empty field stays empty. If a required field is empty when you click \textbf{Compute results}, the dialog ``Missing input'' names it. For a large $k$ or many scenarios, a dialog warns about the computing time and lets you adjust both numbers.
+  \item \textbf{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
+  \item \textbf{Type I error rate $\alpha$} (default 0.05) applies to conventional power only.
+  \item \textbf{Conventional test} (conjunction or disjunction) and \textbf{Bonferroni correction}. The conjunction rule needs no Bonferroni correction (Rubin, 2021); the option stays available for comparison.
+  \item \textbf{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target), and a note on whether you need Bonferroni.
+  \item \textbf{Session.} \textbf{Save} downloads all inputs as an \texttt{.rds} file, and \textbf{Restore} loads such a file. \textbf{Save} becomes active after you change an input.
 \end{itemize}
 
 \subsection*{Predictions and Assumptions Tab}
 
-The table has one row per prediction. For each prediction, choose the \textbf{direction} ($\geq$ or $\leq$) and the \textbf{boundary} $\delta_{0,i}$ (typically 0); the table shows the resulting $H_A$ and $H_0$, and $H_0$ is the complement of $H_A$. The \textbf{assumed true effects} $\hat{\theta}_{c,i}$ and $\hat{\theta}_{t,i}$ are the probabilities you realistically expect in the two groups. The header shows the \textbf{maximum possible Bayes factor} for the joint result and for each prediction, i.e.\ the largest value a Bayes factor can reach given the hypotheses; a $\tau$ above it can never be reached. In the sidebar, \textbf{Set all} copies one value for the control group, one for the treatment group, the direction, and the boundary to all predictions, and the \textbf{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ do not share the boundary.
+The table has one row per prediction. Choose the \textbf{direction} ($\geq$ or $\leq$) and the \textbf{boundary} $\delta_{0,i}$ (typically 0); the table then shows $H_A$ and $H_0$. The \textbf{assumed true effects} $\hat{\theta}_{c,i}$ and $\hat{\theta}_{t,i}$ are the proportions you expect in the two groups. The header shows the \textbf{maximum possible Bayes factor} for the joint result and for each prediction. A $\tau$ above this maximum never occurs. In the sidebar, \textbf{Set all} copies one value for each group, the direction, and the boundary to all predictions, and \textbf{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
 
 \subsection*{Power (Given Sample Size) Tab}
 
-\textbf{Compute results} starts the computation; ``Outdated --- recompute'' appears when an input changed afterwards. The button \textbf{Power curves} opens an interactive plot of the results against ``Joint across predictions 1 to $k$'' for all scenarios, and \textbf{Power heatmap} opens a heatmap of $N$ against $k$ with radio buttons for the displayed measure (the two Bayes factor comparisons or conventional power), \textbf{Save CSV} downloads a table, and \textbf{Save PDF + LaTeX} downloads a zip archive with an APA-style results table as PDF and as \LaTeX{} source. Below them, the \textbf{Competing hypotheses} choice selects the Bayes factor used for Bayes factor power ($H_A$ vs UBM or $H_A$ vs $H_0$), and \textbf{scenarios} sets how many sample sizes (rows of cards) are computed at once.
+\textbf{Compute results} starts the computation. ``Outdated --- recompute'' appears when you change an input afterwards. \textbf{Power curves} opens a plot of all results against ``Joint across predictions 1 to $k$'' with one colour per scenario. \textbf{Power heatmap} opens a heatmap of $N$ against $k$ with radio buttons for the measure. \textbf{Save CSV} downloads all results, and \textbf{Save PDF + LaTeX} downloads a zip archive with an APA-style results table (PDF and \LaTeX{} source). \textbf{Competing hypotheses} selects the Bayes factor behind Bayes factor power ($H_A$ vs UBM or $H_A$ vs $H_0$), and \textbf{scenarios} sets how many sample sizes the app computes at once.
 
-Each scenario row has a \textbf{Show plot} button for the power curve of that scenario, its own $N$ per group input and shows one card per $k' = 1, \ldots, k$ with the joint result for predictions 1 to $k'$:
+Each scenario row has its own $N$ per group input and a \textbf{Show plot} button for its power curve. The row shows one card for each $k' = 1, \ldots, k$ with the joint result for predictions 1 to $k'$:
 \begin{itemize}
-  \item Bayes factor power and conventional power. The label states which tests are meant, for example ``Power: all of first $k'$ tests significant''.
-  \item A table of the mean and median of the three Bayes factors.
-  \item From the second card on, a collapsible table ``This prediction alone (not joint)''. It shows whether a single prediction supports its hypothesis; opening it on one card opens it on all.
-  \item The buttons \textbf{Show outcome table} (sortable list of all outcomes with probabilities and Bayes factors) and \textbf{Show BF boxplot} (with \textbf{Save plot}).
+  \item Bayes factor power and conventional power. The label names the tests, for example ``Power: all of first $k'$ tests significant''.
+  \item The mean and median of the three Bayes factors.
+  \item From the second card on, the collapsible table ``This prediction alone (not joint)''. It shows whether a single prediction supports its hypothesis. Opening it on one card opens it on all.
+  \item The buttons \textbf{Show outcome table} (a sortable list of all outcomes with probabilities and Bayes factors) and \textbf{Show BF boxplot}, which offers \textbf{Save plot}.
 \end{itemize}
 
 \subsection*{Sample Size (Given Target Power) Tab}
 
-Finds the smallest $N$ per group that reaches the \textbf{Target power} (e.g.\ 0.80), searching up to \textbf{Max $N$}. A binary search is followed by a stability check that the target also holds for the next 10 values of $N$, which guards against zigzag in discrete models (Kelter \& Pawel, 2025). The result table reports the minimum $N$ for Bayes factor power and for conventional power, each with the power reached and the total number of participants. Below the table, a plot shows the distribution of the Bayes factor at the found $N$; radio buttons select which Bayes factor is shown. Notes explain when the reported $N$ was adjusted by the stability check, and the tab offers the same Competing hypotheses choice as the Power tab.
+The tab finds the smallest $N$ per group that reaches the \textbf{Target power} (for example 0.80) up to \textbf{Max $N$}. A binary search finds a candidate, and a stability check confirms that the target also holds for the next 10 values of $N$, because discrete models can zigzag (Kelter \& Pawel, 2025). The result table lists the minimum $N$ for Bayes factor power and for conventional power, each with the power reached and the total number of participants. A plot below shows the Bayes factor distribution at the found $N$, and a radio button selects the Bayes factor. The tab offers the same Competing hypotheses choice as the Power tab.
 
 \subsection*{Data Analysis Tab}
 
-For each prediction, enter the observed successes and the number of observations in the control and in the treatment group. At the top, \textbf{N (control)} and \textbf{N (treatment)} set the group sizes, and \textbf{Apply to all} copies them to all predictions. The table shows the three Bayes factors per prediction and, for $k > 1$, a \textbf{Joint} row with the product. The table can be sorted by prediction number or by any of the three Bayes factors, in ascending or descending order.
+For each prediction, enter the observed successes and the number of observations $N$ in each group. At the top, \textbf{N (control)} and \textbf{N (treatment)} set the group sizes and \textbf{Apply to all} copies it to all predictions. The table shows the three Bayes factors for each prediction and, for $k > 1$, a \textbf{Joint} row with the product. You can sort it by prediction or by any Bayes factor, ascending or descending.
 
-\subsection*{Outputs}
+\section*{Example: Reproducing a Table of the Article}
 
-Power curves and the heatmap plot power against ``Joint across predictions 1 to $k$'' (one colour per scenario; the legend shows $N$ per group and $\tau$). Every plot modal has a \textbf{Save plot} button (PDF). \textbf{Save CSV} exports all results; \textbf{Save PDF + LaTeX} exports a results table for selected values of $k$.
+This example reproduces the lower part of the table ``Deteriorating Power (top) and Increasing Bayes Factor Power (bottom) with Multiple Treatment-vs-Control Conditions''. It uses $\theta_c = 0.5$, $\theta_t = 0.6$, the boundary $\delta_0 = 0$, and $\tau = 10$. These are the defaults of the app.
+\begin{enumerate}
+  \item Open the app and enter $k = 30$ under Number of predictions.
+  \item Open the Power tab and set \textbf{scenarios} to 3.
+  \item Set the sample size per group to 20, 40, and 100, one value for each scenario row (new rows start with other values).
+  \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textbf{Compute results}.
+  \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textbf{Save CSV}). You should find the following values.
+\end{enumerate}
+\begin{figure}[ht]
+\caption{Power tab after step 5 (first scenario row)}
+\centering
+\includegraphics[width=0.85\linewidth]{figures/tutorial_two_power_tab.jpg}
+\end{figure}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+$N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
+\midrule
+20 & 0.199 & 0.554 & 0.766 \\
+40 & 0.393 & 0.843 & 0.974 \\
+100 & 0.795 & 0.996 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \section*{Advanced Settings}
 
-Shown in the sidebar on the Power and Sample size tabs.
+The sidebar shows these settings on the Power and Sample size tabs.
 \begin{itemize}
-  \item \textbf{Parallelization (multi-core).} Default off. Distributes the computation over all physical cores minus one; useful with many scenarios.
-  \item \textbf{Outcome precision.} Default 1e-12 (near-exact; options 1e-4 to 1e-12). Outcome pairs with a joint probability below this tolerance are ignored. Looser values are much faster and suit exploration; use the default for reported results.
-  \item \textbf{Convolution bin size $h$.} Default 0.01 (options 0.05 to 0.002). Smaller values are more precise and slower. It has no effect for $k = 1$.
-  \item \textbf{Quadrature grid size $G$} (own sidebar section, shown on all tabs except Predictions and assumptions). Default auto, $G = \max(2048, 32\lceil\sqrt{n}\rceil)$ (options 512 to 8192). It sets the grid of the numerical integral for the two-group Bayes factor.
+  \item \textbf{Parallelization (multi-core).} Default off. The app then uses all physical cores but one, which helps with many scenarios.
+  \item \textbf{Outcome precision.} Default 1e-12 (near-exact; options 1e-4 to 1e-12). The app skips outcome pairs with a joint probability below this tolerance. Looser values run much faster and suit exploration; use the default for reported results.
+  \item \textbf{Convolution bin size $h$.} Default 0.01 (options 0.05 to 0.002). Smaller values give more precise results and take longer. The setting has no effect for $k = 1$.
+  \item \textbf{Quadrature grid size $G$.} Default auto, $G = \max(2048, 32\lceil\sqrt{n}\rceil)$ (options 512 to 8192). It sets the grid for the numerical integral behind the two-group Bayes factor. This setting has its own sidebar section on all tabs except Predictions and assumptions.
 \end{itemize}
 
 \section*{Using the Apps on the Project Website}
 
-On the project website (\url{https://modeling-for-everyone.eu/posts/bf_power/}) the one-group and the two-group app share one page with a tab each. An app starts only after you click \textbf{Load app}; \textbf{Unload app} shuts it down again (unsaved input is lost, so use \textbf{Save} first). If you switch tabs while an app is running, a dialog asks whether to keep it running or unload it, and the choice can be remembered for the session. The source code is at \url{https://github.com/marc-jekel/power}.
+The project website (\url{https://modeling-for-everyone.eu/posts/bf_power/}) hosts both apps on one page with a tab each. An app starts after you click \textbf{Load app}, and \textbf{Unload app} stops it (unsaved input is lost, so use \textbf{Save} first). If you switch tabs while an app runs, a dialog asks whether to keep it running or unload it, and you can remember the choice for the session. The source code is at \url{https://github.com/marc-jekel/power}.
 
 \section*{Accessibility}
 
-Input fields have accessible names for screen readers, loading and computing messages are announced, text contrast meets WCAG AA, animations are off if the system asks to reduce motion, and dialogs can be used with the keyboard. Plots are graphical; the numbers are available in the CSV export and on the cards.
+Input fields have accessible names for screen readers, and the app announces loading and computing messages. Text contrast meets WCAG AA, the app skips animations if the system asks to reduce motion, and you can use all dialogs with the keyboard. Plots are graphical; the CSV export and the cards give the numbers.
 
 \section*{Notation}
 
