@@ -8,6 +8,7 @@
 \usepackage{enumitem}
 \usepackage{newtxtext,newtxmath}
 \usepackage{setspace}
+\usepackage{float}
 
 \hypersetup{hidelinks}
 \urlstyle{same}
@@ -122,8 +123,9 @@ Input fields have accessible names for screen readers, and the app announces loa
 
 Table~\ref{tab:notation} defines the symbols that this manual uses.
 
-\begin{table}[ht]
+\begin{table}[H]
 \caption{Notation}\label{tab:notation}
+\singlespacing
 \begin{tabular}{@{}p{3.2cm}p{10cm}@{}}
 \toprule
 Symbol & Meaning \\
@@ -151,8 +153,9 @@ This example reproduces the lower part of the table ``Deteriorating Power (top) 
   \item Check that Competing hypotheses shows BF($jH_A$ vs UBM) $> \tau = 10$, and click \textit{Compute results}.
   \item Read Bayes factor power on the cards for $k' = 6$, 15, and 30 in each row (or use \textit{Save CSV}). Table~\ref{tab:example} shows the values you should find.
 \end{enumerate}
-\begin{table}[ht]
+\begin{table}[H]
 \caption{Bayes Factor Power Reproduced in the App for Treatment-vs-Control Predictions}\label{tab:example}
+\singlespacing
 \begin{tabular}{rrrr}
 \toprule
 $N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
