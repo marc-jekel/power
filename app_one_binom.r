@@ -3490,11 +3490,10 @@ server <- function(input, output, session) {
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
-        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each of the k tests is run at the level &alpha;/k, which shrinks as k grows. ",
-                    "An exact test is significant only from a whole number of successes on, so the level it actually reaches is below &alpha;/k. ",
+        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each test runs at the level &alpha;/k. ",
+                    "An exact test is significant only from a whole number of successes on, so the level it reaches stays below &alpha;/k. ",
                     disjunction_size_text(),
-                    "Whenever k grows so far that one more success is needed, a single test is suddenly much less likely to be significant and the curve drops; in between, the curve rises as tests are added. ",
-                    "With larger N the steps are finer and the curve becomes smooth.")))
+                    "When k grows so far that one more success is needed, the power of a single test drops, and so does the curve.")))
   }
 
   # Worked example for the last k of the plot (first scenario, first prediction).
@@ -3513,10 +3512,8 @@ server <- function(input, output, session) {
       if (length(ok) == 0L || ok[1L] < 2L) return("")
       crit  <- x[ok[1L]]
       paste0("For N = ", n_val, " and k = ", k_val, ", &alpha;/k is ", signif(a_nom, 2),
-             ". With ", crit - 1L, " successes the one-sided p-value is ", signif(pv[ok[1L] - 1L], 2),
-             " and with ", crit, " it is ", signif(pv[ok[1L]], 2),
-             ", so a test needs ", crit, " successes and its real level is ", signif(pv[ok[1L]], 2),
-             " instead of ", signif(a_nom, 2), ". ")
+             ": ", crit, " successes give p = ", signif(pv[ok[1L]], 2), ", ", crit - 1L, " give ",
+             signif(pv[ok[1L] - 1L], 2), ", so a test needs ", crit, ". ")
     }, error = function(e) "")
   }
 
@@ -3710,10 +3707,14 @@ server <- function(input, output, session) {
   # Switching the conventional test rule: disjunction needs a familywise correction, so Bonferroni is
   # ticked automatically (and unticked again for the conjunction). Skipped while a session is restored.
   skip_rule_tick <- reactiveVal(FALSE)
+  rule_tick_pending <- reactiveVal(FALSE)   # TRUE while the automatic tick is on its way to the server
   observeEvent(input$conv_rule, {
     if (isolate(skip_rule_tick())) { skip_rule_tick(FALSE); return() }
-    updateCheckboxInput(session, "use_bonferroni", value = identical(input$conv_rule, "any"))
+    want <- identical(input$conv_rule, "any")
+    rule_tick_pending(!identical(isTRUE(input$use_bonferroni), want))
+    updateCheckboxInput(session, "use_bonferroni", value = want)
   }, ignoreInit = TRUE)
+  observeEvent(input$use_bonferroni, rule_tick_pending(FALSE), ignoreInit = TRUE)
 
 
   observeEvent(input$h1_wiggle, {
@@ -3777,6 +3778,10 @@ server <- function(input, output, session) {
         footer = tagList(modalButton("OK")),
         easyClose = TRUE
       ))
+      req(FALSE)
+    }
+    if (isolate(rule_tick_pending())) {
+      shinyjs::delay(600, shinyjs::click("simulate_data"))
       req(FALSE)
     }
     # The grid size (k, scenarios) and the per-scenario N are watched with a 400 ms debounce. A click right
