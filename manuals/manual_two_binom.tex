@@ -32,34 +32,7 @@
 
 \section*{Overview}
 
-The Two-Group Binomial App plans sample sizes for studies that compare a treatment group with a control group on binary outcomes. You specify $k$ directional predictions, each about the difference in outcome probabilities between the groups. The app computes Bayes factor power, the probability that the joint Bayes factor exceeds a threshold, and conventional power (all tests significant, or at least one). It plots the results and exports them as PDF, \LaTeX{}, and CSV. Sample sizes refer to one group and one prediction: $N = 30$ means 30 observations per group and prediction, so $2 \times k \times N$ observations in total.
-
-\section*{Key Concepts}
-
-\subsection*{Hypotheses}
-
-Prediction $i$ compares a control probability $\theta_{c,i}$ with a treatment probability $\theta_{t,i}$. You specify $H_{A,i}\colon \theta_{t,i} - \theta_{c,i} \geq \delta_{0,i}$ (or $\leq$) with boundary difference $\delta_{0,i}$ (often 0). The null $H_{0,i}$ is the complement. Both priors are uniform over their region of $[0,1]^2$. The unconstrained baseline model (UBM) is uniform over $[0,1]^2$.
-
-\subsection*{Bayes Factors}
-
-For each prediction $i$, the app computes three Bayes factors (BF): $H_A$ against the UBM, $H_0$ against the UBM, and $H_A$ against $H_0$. Each Bayes factor is the ratio of two marginal likelihoods. The joint Bayes factor multiplies the single-prediction Bayes factors,
-\[
-  \mathrm{BF}(jH_A\,\text{vs UBM}) = \prod_{i=1}^{k} \mathrm{BF}(H_{A,i}\,\text{vs UBM}).
-\]
-Bayes factor power is the probability that the chosen joint Bayes factor exceeds the threshold $\tau$ (De Santis, 2004; Sch\"{o}nbrodt \& Wagenmakers, 2018; Weiss, 1997). The app enumerates all outcomes, sums the probabilities of those with a Bayes factor above $\tau$, and, for $k > 1$, convolves the distributions of the single Bayes factors on a grid of bin width $h$.
-
-\subsection*{Conventional Power}
-
-Conventional power depends on the decision rule you choose under Conventional test in the sidebar. The two-group app tests each prediction with a one-sided two-sample test of proportions (normal approximation).
-\begin{itemize}
-  \item All tests significant (conjunction), the default. A result counts only if all $k$ tests are significant at level $\alpha$. For independent data, the power is the product of the single powers and falls as $k$ grows. This rule needs no correction of $\alpha$ (Rubin, 2021): it tests the null hypothesis that at least one prediction is false, and every single test must reject.
-  \item At least one test significant (disjunction). One significant test suffices, and the tested null hypothesis says that all predictions are false. The power is $1-\prod_i(1-\text{power}_i)$. Each test adds a chance to reject, so the familywise Type I error rate grows to $1-(1-\alpha)^k$ (Rubin, 2021). The app therefore ticks Bonferroni correction ($\alpha/k$ per test) when you choose this rule, and you can untick it.
-\end{itemize}
-The rule changes only the conventional power. The Bayes factors always refer to all predictions jointly. With Bonferroni, the disjunction power can zigzag, because the number of successes needed for significance changes in whole steps.
-
-\subsection*{When the Assumed Effect Lies Outside $H_A$}
-
-Power describes the case in which $H_A$ is true. If you assume an effect outside $H_A$ for at least one prediction (the boundary itself belongs to $H_0$), the same computation shows how often the data favor $H_A$ although the theory is false for that prediction. The app then shows the note ``Not a power analysis'' and renames its output: ``Power'' becomes ``Support'', ``Bayes factor power'' becomes ``Bayes factor support'', and conventional power becomes a ``Probability'' of significant tests. The numbers stay the same. In the sample size search, support can rise with $N$ and then fall again. The app then searches a grid of $N$, reports the ``First $N$'' that reaches the target and the window of $N$ in which it holds, and adds the note ``Caution: not a sample-size recommendation''. A high joint Bayes factor does not show that every prediction is correct, so check the single-prediction Bayes factors.
+The Two-Group Binomial App plans sample sizes for studies that compare a treatment group with a control group on binary outcomes. You specify $k$ directional predictions, each about the difference in outcome probabilities between the groups. The $k$ predictions together form the joint prediction $jH_A$, which the app compares with the unconstrained baseline model (UBM) by a Bayes factor (BF). Bayes factor power is the probability that this joint Bayes factor exceeds a threshold $\tau$. Conventional power is the probability that all tests are significant, or that at least one is. The app plots the results and exports them as PDF, \LaTeX{}, and CSV. Sample sizes refer to one group and one prediction: $N = 30$ means 30 observations per group and prediction, so $2 \times k \times N$ observations in total. The paper (Jekel et al., 2026) and the algorithm explainer describe the statistical background.
 
 \section*{App Interface}
 
@@ -80,12 +53,12 @@ At the bottom, the sidebar shows the version, a feedback link, and a link to the
 \begin{itemize}
   \item \textit{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
   \item \textit{Type I error rate $\alpha$} (default .05) applies to conventional power only.
-  \item \textit{Conventional test} (conjunction or disjunction) and \textit{Bonferroni correction}. The conjunction rule needs no Bonferroni correction (Rubin, 2021); the option stays available for comparison.
+  \item \textit{Conventional test} and \textit{Bonferroni correction}. \textit{All tests significant (conjunction)}, the default, counts a result only if all $k$ tests are significant at level $\alpha$. Its power is the product of the single powers, and it needs no correction of $\alpha$ (Rubin, 2021). \textit{At least one test significant (disjunction)} counts a result if any test is significant, so the familywise Type I error rate grows with $k$ (Rubin, 2021). The app then ticks Bonferroni correction ($\alpha/k$ per test), and you can untick it. The rule changes only conventional power, which uses a one-sided two-sample test of proportions (normal approximation) for each prediction.
 \end{itemize}
 
 \subsection*{Predictions and Assumptions Tab}
 
-The table has one row per prediction. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{boundary} $\delta_{0,i}$ (typically 0); the table then shows $H_A$ and $H_0$. The columns \textit{Assumed $\theta_t$} and \textit{Assumed $\theta_c$} hold the true proportions you assume in the two groups. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ can never be reached. In the sidebar, \textit{Set all} copies one value for each group, the direction, and the boundary to all predictions, and \textit{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
+The table has one row per prediction. For each prediction, $H_A$ states $\theta_t - \theta_c \geq \delta_{0,i}$ (or $\leq$), and $H_0$ is the complement. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{boundary} $\delta_{0,i}$ (typically 0); the table then shows $H_A$ and $H_0$. The columns \textit{Assumed $\theta_t$} and \textit{Assumed $\theta_c$} hold the true proportions you assume in the two groups. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ can never be reached. In the sidebar, \textit{Set all} copies one value for each group, the direction, and the boundary to all predictions, and \textit{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
 
 \subsection*{Power (Given Sample Size) Tab}
 
@@ -98,6 +71,10 @@ Each scenario row shows the total number of participants and has its own $N$ per
   \item From the second card on, the collapsible table ``This prediction alone (not joint)''. It shows whether a single prediction supports its hypothesis. Opening it on one card opens it on all.
   \item The buttons \textit{Show outcome table} (a sortable list of all outcomes with probabilities and Bayes factors) and \textit{Show BF boxplot}, which offers \textit{Save plot}.
 \end{itemize}
+
+\subsection*{Support Instead of Power}
+
+If you assume an effect outside $H_A$ for at least one prediction (the boundary itself belongs to $H_0$), the result is no power. The app then shows the note ``Not a power analysis'' and renames ``Power'' to ``Support'', ``Bayes factor power'' to ``Bayes factor support'', and conventional power to a ``Probability''. The numbers stay the same. In the Sample size tab, support can rise and fall with $N$. The app then reports the ``First $N$'' that reaches the target and the window of $N$ in which it holds, and adds the note ``Caution: not a sample-size recommendation''. A high joint Bayes factor does not show that every prediction is correct, so check the single-prediction Bayes factors.
 
 \subsection*{Sample Size (Given Target Power) Tab}
 
@@ -176,13 +153,10 @@ $N$ per group & $k = 6$ & $k = 15$ & $k = 30$ \\
 \section*{References}
 
 \begin{list}{}{\leftmargin=0.5in \itemindent=-0.5in \itemsep=0pt \parsep=0pt}
-  \item De Santis, F. (2004). Statistical evidence and sample size determination for Bayesian hypothesis testing. \textit{Journal of Statistical Planning and Inference, 124}(1), 121--144. \url{https://doi.org/10.1016/S0378-3758(03)00198-8}
   \item Jekel, M., Regenwetter, M., Cavagnaro, D.~R., \& Chen, M. (2026). \textit{You may not be so powerless after all: Hold that sample size} [Manuscript in preparation].
   \item Kelter, R., \& Pawel, S. (2025). \textit{Bayesian power and sample size calculations for Bayes factors in the binomial setting}. arXiv. \url{https://arxiv.org/abs/2502.02914}
   \item Lee, M.\ D., \& Wagenmakers, E.-J. (2014). \textit{Bayesian cognitive modeling: A practical course.} Cambridge University Press.
   \item Rubin, M. (2021). When to adjust alpha during multiple testing: A consideration of disjunction, conjunction, and individual testing. \textit{Synthese, 199}, 10969--11000. \url{https://doi.org/10.1007/s11229-021-03276-4}
-  \item Sch\"{o}nbrodt, F.\ D., \& Wagenmakers, E.-J. (2018). Bayes factor design analysis: Planning for compelling evidence. \textit{Psychonomic Bulletin \& Review, 25}(1), 128--142. \url{https://doi.org/10.3758/s13423-017-1230-y}
-  \item Weiss, R. (1997). Bayesian sample size calculations for hypothesis testing. \textit{Journal of the Royal Statistical Society: Series D (The Statistician), 46}(2), 185--191. \url{https://doi.org/10.1111/1467-9884.00075}
 \end{list}
 
 \end{document}
