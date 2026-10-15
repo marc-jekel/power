@@ -3772,10 +3772,9 @@ server <- function(input, output, session) {
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
     div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
-        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each of the k tests is run at the level &alpha;/k, which shrinks as k grows. ",
-                    "Counts are whole numbers, so a test is significant only from a whole number of successes on, and the level it actually reaches is below &alpha;/k. ",
-                    "Whenever k grows so far that one more success is needed, a single test is suddenly much less likely to be significant and the curve drops; in between, the curve rises as tests are added. ",
-                    "With larger N the steps are finer and the curve becomes smooth.")))
+        HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each test runs at the level &alpha;/k. ",
+                    "Counts are whole numbers, so a test is significant only from a whole number of successes on. ",
+                    "When k grows so far that one more success is needed, the power of a single test drops, and so does the curve.")))
   }
 
   # Tell the browser whether the labels should say power or support.
@@ -4121,10 +4120,14 @@ server <- function(input, output, session) {
   # Switching the conventional test rule: disjunction needs a familywise correction, so Bonferroni is
   # ticked automatically (and unticked again for the conjunction). Skipped while a session is restored.
   skip_rule_tick <- reactiveVal(FALSE)
+  rule_tick_pending <- reactiveVal(FALSE)   # TRUE while the automatic tick is on its way to the server
   observeEvent(input$conv_rule, {
     if (isolate(skip_rule_tick())) { skip_rule_tick(FALSE); return() }
-    updateCheckboxInput(session, "use_bonferroni", value = identical(input$conv_rule, "any"))
+    want <- identical(input$conv_rule, "any")
+    rule_tick_pending(!identical(isTRUE(input$use_bonferroni), want))
+    updateCheckboxInput(session, "use_bonferroni", value = want)
   }, ignoreInit = TRUE)
+  observeEvent(input$use_bonferroni, rule_tick_pending(FALSE), ignoreInit = TRUE)
 
   
   observeEvent(list(input$set_all_p_ctrl, input$set_all_p_exp), {
@@ -4280,6 +4283,10 @@ server <- function(input, output, session) {
         footer = tagList(modalButton("OK")),
         easyClose = TRUE
       ))
+      req(FALSE)
+    }
+    if (isolate(rule_tick_pending())) {
+      shinyjs::delay(600, shinyjs::click("simulate_data"))
       req(FALSE)
     }
     # The grid size (k, scenarios) and the per-scenario N are watched with a 400 ms debounce. A click right
