@@ -4282,6 +4282,18 @@ server <- function(input, output, session) {
       ))
       req(FALSE)
     }
+    # The grid size (k, scenarios) and the per-scenario N are watched with a 400 ms debounce. A click right
+    # after typing must not race with that: wait until the grid has caught up, and copy the current N values
+    # now, so that the late debounce neither computes with an old N nor invalidates the fresh results.
+    if (!isTRUE(as.integer(n_cols_d()) == as.integer(input$n_cols)) ||
+        !isTRUE(as.integer(n_rows_d()) == as.integer(input$n_rows))) {
+      shinyjs::delay(600, shinyjs::click("simulate_data"))
+      req(FALSE)
+    }
+    for (r_n in seq_len(as.integer(input$n_rows))) {
+      v_n <- input[[paste0("N_", r_n)]]
+      if (!is.null(v_n) && is.finite(v_n) && v_n >= 1) stored[[paste0("N_", r_n)]] <- v_n
+    }
     init_column_defaults()
     # Warn if true θ_t − θ_c is on the wrong side of the H<sub>A</sub> boundary
     # Warn if any prediction has a near-zero effect size
