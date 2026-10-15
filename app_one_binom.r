@@ -89,6 +89,14 @@ fmt_html <- function(...) {
   HTML(gsub("10\\^(-?[0-9]+)", "10<sup>\\1</sup>", fmt(...)))
 }
 
+# Bayes factors in the summary tables: four significant digits (1578.4, 0.2773) instead of five decimals.
+fmt_bf <- function(x) {
+  if (length(x) == 0 || is.na(x) || !is.finite(x)) return("—")
+  if (abs(x) >= 1e4 || (abs(x) > 0 && abs(x) < 0.001)) return(fmt(x))
+  formatC(signif(x, 4), format = "fg", digits = 4, flag = "#", drop0trailing = TRUE)
+}
+fmt_bf_html <- function(x) HTML(gsub("10\\^(-?[0-9]+)", "10<sup>\\1</sup>", fmt_bf(x)))
+
 fmt_prob <- function(x, digits = 4) {
   if (length(x) == 0 || is.na(x) || !is.finite(x)) return("—")
   if (x > 0 && x < 10^(-digits)) {
@@ -364,18 +372,18 @@ make_bf_summary_table <- function(mean_bf_h0, mean_bf_ha, mean_bf_ratio,
     tags$tbody(
       tags$tr(
         tags$td(HTML(lbl_h0)),
-        tags$td(fmt_html(mean_bf_h0)),
-        tags$td(fmt_html(median_bf_h0))
+        tags$td(fmt_bf_html(mean_bf_h0)),
+        tags$td(fmt_bf_html(median_bf_h0))
       ),
       tags$tr(
         tags$td(tags$strong(HTML(lbl_ha))),
-        tags$td(tags$strong(fmt_html(mean_bf_ha))),
-        tags$td(tags$strong(fmt_html(median_bf_ha)))
+        tags$td(tags$strong(fmt_bf_html(mean_bf_ha))),
+        tags$td(tags$strong(fmt_bf_html(median_bf_ha)))
       ),
       tags$tr(
         tags$td(HTML(lbl_rat)),
-        tags$td(fmt_html(mean_bf_ratio)),
-        tags$td(fmt_html(median_bf_ratio))
+        tags$td(fmt_bf_html(mean_bf_ratio)),
+        tags$td(fmt_bf_html(median_bf_ratio))
       )
     )
   )
