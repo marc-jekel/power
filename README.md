@@ -19,19 +19,18 @@ Two variants are provided depending on study design:
 
 ## Features
 
-- Bayes factor power curves and heatmaps across sample sizes and numbers of predictions
-- Joint BF power for conjunctions of multiple predictions (jH_A vs. UBM, jH_0 vs. UBM, jH_A vs. jH_0)
-- Conventional (frequentist) power for comparison
-- Median Bayes factor
-- Sample size calculator (given target power)
+- Bayes factor power for joint predictions (jH_A against the unconstrained baseline model or against jH_0), with power curves and heatmaps across sample sizes and numbers of predictions
+- Conventional (frequentist) power for comparison, as "all tests significant" (conjunction) or "at least one test significant" (disjunction), with optional Bonferroni correction
+- Mean and median Bayes factors for the joint prediction and for each prediction alone
+- "Support" wording instead of "power" when an assumed effect lies outside H_A
+- Sample size calculator (given target power) with a stability check
 - Data analysis tool: enter observed counts and compute component and joint Bayes factors
-- APA 7-style PDF and LaTeX table export
-- CSV export of all results
+- APA 7-style PDF and LaTeX table export, CSV export of all results
 - Session save and restore
 
 A live version is available at https://modeling-for-everyone.eu/posts/bf_power/
 
-App manuals (PDF and LaTeX source) are in the [`manuals/`](manuals/) folder.
+App manuals (PDF and LaTeX source) are in the [`manuals/`](manuals/) folder, one for each app.
 
 ## Citation
 
@@ -43,11 +42,14 @@ This work benefited from the help of AI (Claude, Sonnet 4.6).
 
 ## Requirements
 
-R packages: `shiny`, `shinyjs`, `bslib`, `DT`, `plotly`, `withr`
+R packages: `shiny`, `shinyjs`, `bslib`, `DT`, `plotly`, `shinycssloaders`, `ggplot2`, `patchwork`, `ggtext`, `officer`, `flextable`, `withr`
 
 ```r
-install.packages(c("shiny", "shinyjs", "bslib", "DT", "plotly", "withr"))
+install.packages(c("shiny", "shinyjs", "bslib", "DT", "plotly", "shinycssloaders",
+                   "ggplot2", "patchwork", "ggtext", "officer", "flextable", "withr"))
 ```
+
+The *Save PDF + LaTeX* button calls `pdflatex`, so a LaTeX installation must be available on the machine that runs the app.
 
 ## Usage
 
