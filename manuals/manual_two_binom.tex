@@ -64,11 +64,11 @@ The sidebar changes with the active tab. All tabs show the number of predictions
 
 \begin{itemize}
   \item \textit{Number of predictions $k$.} This input sets how many predictions the study makes. For a large $k$ or many scenarios, a dialog warns about the computing time and lets you adjust both numbers. If a required field is empty when you click \textit{Compute results}, the dialog ``Missing input'' names it.
-  \item \textit{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target), and a note on whether you need Bonferroni.
+  \item \textit{Warnings.} The note ``Not a power analysis'', a warning if $\tau$ exceeds the maximum possible Bayes factor (no sample size can then reach the target; the warning also says how many predictions you could add), and a note on whether you need Bonferroni.
   \item \textit{Session.} \textit{Save} downloads all inputs as an \texttt{.rds} file, and \textit{Restore} loads such a file. \textit{Save} becomes active after you change an input.
 \end{itemize}
 
-The Predictions and assumptions tab adds \textit{Set all} and \textit{Minimum separation} (see below). The Power and Sample size tabs add the following inputs, a panel with the maximum possible Bayes factor for each comparison, and the settings under Advanced Settings:
+At the bottom, the sidebar shows the version, a feedback link, and a link to the source code. The Predictions and assumptions tab adds \textit{Set all} and \textit{Minimum separation} (see below). The Power and Sample size tabs add the following inputs, a panel with the maximum possible Bayes factor for each comparison, and the settings under Advanced Settings:
 
 \begin{itemize}
   \item \textit{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
@@ -78,15 +78,15 @@ The Predictions and assumptions tab adds \textit{Set all} and \textit{Minimum se
 
 \subsection*{Predictions and Assumptions Tab}
 
-The table has one row per prediction. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{boundary} $\delta_{0,i}$ (typically 0); the table then shows $H_A$ and $H_0$. The \textit{assumed true effects} $\hat{\theta}_{c,i}$ and $\hat{\theta}_{t,i}$ are the proportions you expect in the two groups. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ can never be reached. In the sidebar, \textit{Set all} copies one value for each group, the direction, and the boundary to all predictions, and \textit{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
+The table has one row per prediction. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{boundary} $\delta_{0,i}$ (typically 0); the table then shows $H_A$ and $H_0$. The columns \textit{Assumed $\theta_t$} and \textit{Assumed $\theta_c$} hold the true proportions you assume in the two groups. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ can never be reached. In the sidebar, \textit{Set all} copies one value for each group, the direction, and the boundary to all predictions, and \textit{minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
 
 \subsection*{Power (Given Sample Size) Tab}
 
 \textit{Compute results} starts the computation. ``Outdated --- recompute'' appears when you change an input afterwards. \textit{Power curves} opens a plot of all results against ``Joint across predictions 1 to $k$'' with one colour per scenario. \textit{Power heatmap} opens a heatmap of $N$ against $k$ with radio buttons for the measure. \textit{Save CSV} downloads all results, and \textit{Save PDF + LaTeX} downloads a zip archive with an APA-style results table (PDF and \LaTeX{} source). \textit{Competing hypotheses} selects the Bayes factor behind Bayes factor power ($H_A$ vs UBM or $H_A$ vs $H_0$), and \textit{scenarios} sets how many sample sizes the app computes at once.
 
-Each scenario row has its own $N$ per group input and a \textit{Show plot} button for its power curve. The row shows one card for each $k' = 1, \ldots, k$ with the joint result for predictions 1 to $k'$:
+Each scenario row shows the total number of participants and has its own $N$ per group input and a \textit{Show plot} button for its power curve. The row shows one card for each $k' = 1, \ldots, k$ with the joint result for predictions 1 to $k'$. Each card repeats the assumed values and the hypotheses and shows:
 \begin{itemize}
-  \item Bayes factor power and conventional power. The label names the tests, for example ``Power: all of first $k'$ tests significant''.
+  \item Bayes factor power (labelled ``Probability BF($jH_A$ vs UBM) $> \tau$'') and conventional power (for example ``Power: all of first $k'$ tests significant'').
   \item The mean and median of the three Bayes factors.
   \item From the second card on, the collapsible table ``This prediction alone (not joint)''. It shows whether a single prediction supports its hypothesis. Opening it on one card opens it on all.
   \item The buttons \textit{Show outcome table} (a sortable list of all outcomes with probabilities and Bayes factors) and \textit{Show BF boxplot}, which offers \textit{Save plot}.
@@ -128,7 +128,8 @@ Table~\ref{tab:notation} defines the symbols that this manual uses.
 \toprule
 Symbol & Meaning \\
 \midrule
-$\theta_{c,i}$, $\theta_{t,i}$ & Outcome probabilities in the control and treatment group \\
+$\theta_{c,i}$, $\theta_{t,i}$ & Outcome probabilities in the control and treatment group (prediction $i$) \\
+$\theta_c$, $\theta_t$ & Assumed true probabilities in the control and treatment group \\
 $\delta_0$ & Boundary difference separating $H_A$ from $H_0$ \\
 $k$ & Number of predictions \\
 $N$ & Sample size per group per prediction \\
