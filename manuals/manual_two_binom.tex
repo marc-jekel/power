@@ -32,7 +32,7 @@
 
 \section*{Overview}
 
-The Two-Group Binomial App plans sample sizes for studies that compare a treatment group with a control group on binary outcomes. You specify $k$ directional predictions, each about the difference in outcome probabilities between the groups. The $k$ predictions together form the joint prediction $jH_A$, which the app compares with the unconstrained baseline model (UBM) by a Bayes factor (BF). Bayes factor power is the probability that this joint Bayes factor exceeds a threshold $\tau$. Conventional power is the probability that all tests are significant, or that at least one is. The app plots the results and exports them as PDF, \LaTeX{}, and CSV. Sample sizes refer to one group and one prediction: $N = 30$ means 30 observations per group and prediction, so $2 \times k \times N$ observations in total. The paper (Jekel et al., 2026) and the algorithm explainer describe the statistical background.
+The Two-Group Binomial App plans sample sizes for studies that compare a treatment group with a control group on binary outcomes. You specify $k$ directional predictions, each about the difference in outcome probabilities between the groups. The $k$ predictions together form the joint prediction $jH_A$, which the app compares by a Bayes factor (BF) with the unconstrained baseline model (UBM) or with the joint null hypothesis $jH_0$. Bayes factor power is the probability that this Bayes factor exceeds a threshold $\tau$. Conventional power is the probability that all tests are significant, or that at least one is. The app plots the results and exports them as PDF, \LaTeX{}, and CSV. Sample sizes refer to one group and one prediction: $N = 30$ means 30 observations per group and prediction, so $2 \times k \times N$ observations in total. The paper (Jekel et al., 2026) and the algorithm explainer describe the statistical background.
 
 \section*{App Interface}
 
@@ -121,6 +121,7 @@ $\tau$ & Bayes factor threshold \\
 $\alpha$ & Significance level \\
 UBM & Unconstrained baseline model \\
 $jH_A$ & Joint alternative hypothesis: all $k$ predictions hold \\
+$jH_0$ & Joint null hypothesis: all $k$ null hypotheses hold \\
 \bottomrule
 \end{tabular}
 \end{table}
