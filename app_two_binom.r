@@ -666,7 +666,7 @@ ui <- page_sidebar(
       div(class = "app-version", "v0.1 (beta)"),
       tags$a(href = "mailto:mjekel@uni-koeln.de?subject=Feedback: Two-Group Binomial App",
              class = "app-feedback-link", "Feedback"),
-      tags$a(href = "https://github.com/marc-jekel/power", target = "_blank",
+      tags$a(href = "https://anonymous.4open.science/r/power-52C3/", target = "_blank",
              class = "app-feedback-link", icon("github")))
 
   ),
@@ -687,10 +687,10 @@ ui <- page_sidebar(
   --line: #e7ebee;
   --line-soft: #eef1f3;
   --text: #1f2a37;
-  --muted: #6b7785;
+  --muted: #3b4655;
   --ink: #0f1f1c;
-  --teal: #0f766e;
-  --teal-strong: #0c5f59;
+  --teal: #0b5c55;
+  --teal-strong: #0a4f49;
   --teal-soft: #f0faf7;
   --teal-line: #cfe9e2;
   --neutral-soft: #f5f7f8;
@@ -699,6 +699,12 @@ ui <- page_sidebar(
   --radius: 12px;
   --radius-sm: 9px;
 }
+
+/* AAA contrast: links and tabs */
+a, .nav-link, .navbar a { color: #004b78; }
+.nav-tabs .nav-link { --bs-nav-link-color: #004b78; --bs-nav-link-hover-color: #00263f; }
+.nav-tabs .nav-link:not(.active) { color: #004b78 !important; }
+.nav-link.active { color: #111827; }
 
 * {
   font-family: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
@@ -809,7 +815,7 @@ body {
 }
 .computing-sub {
   font-size: 13px;
-  color: #64748b;
+  color: #334155;
   line-height: 1.4;
 }
 .computing-progress-wrap {
@@ -838,7 +844,7 @@ body {
 }
 .computing-step {
   font-size: 12px;
-  color: #94a3b8;
+  color: #334155;
   font-variant-numeric: tabular-nums;
   min-height: 16px;
 }
@@ -922,7 +928,7 @@ body {
   font-size: 0.68rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: #64748b;
+  color: #334155;
   font-weight: 700;
   margin-top: 0;
   margin-bottom: 0.22rem;
@@ -961,12 +967,12 @@ body {
 .sidebar-note {
   font-size: 0.71rem;
   line-height: 1.3;
-  color: #64748b;
+  color: #334155;
   margin-top: 0.2rem;
 }
 .stale-warning {
   font-size: 0.72rem;
-  color: #b45309;
+  color: #78350f;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -979,7 +985,7 @@ body {
 }
 .stale-warning .fa,
 .stale-warning .fas {
-  color: #b45309 !important;
+  color: #78350f !important;
   opacity: 1 !important;
   font-size: 0.75rem;
 }
@@ -1046,7 +1052,7 @@ body {
   box-shadow: 0 1px 5px rgba(15,118,110,0.25);
 }
 .sidebar-btn-primary:hover {
-  background: #0d6b63 !important;
+  background: #0a4f49 !important;
   box-shadow: 0 2px 8px rgba(15,118,110,0.35) !important;
 }
 .sidebar-btn-primary .fa,
@@ -1122,8 +1128,8 @@ input[type=number] {
   text-decoration: none;
 }
 .app-feedback-link:hover {
-  color: #0f766e;
-  border-color: #0f766e;
+  color: #0b5c55;
+  border-color: #0b5c55;
   background: #f0fdf9;
   text-decoration: none;
 }
@@ -1151,7 +1157,7 @@ input[type=number] {
 }
 .btn-session-save:hover:not(:disabled) {
   background: #e2e8f0;
-  border-color: #94a3b8;
+  border-color: #334155;
   color: #1e293b;
 }
 .btn-session-save:disabled, .btn-session-save[disabled] {
@@ -1179,7 +1185,7 @@ input[type=number] {
 }
 .session-restore-wrap .input-group-btn .btn:hover {
   background: #e2e8f0;
-  border-color: #94a3b8;
+  border-color: #334155;
   color: #1e293b;
 }
 .session-restore-wrap .form-control {
@@ -1243,7 +1249,7 @@ input[type=number] {
   font-size: 0.65rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: #64748b;
+  color: #334155;
   font-weight: 700;
   margin-bottom: 0.18rem;
 }
@@ -1391,7 +1397,7 @@ input[type=number] {
   font-size: 0.66rem;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: #64748b;
+  color: #334155;
   font-weight: 700;
   margin-bottom: 0.52rem;
 }
@@ -1593,7 +1599,7 @@ input[type=number] {
 .apply-all-title {
   font-size: 11px;
   font-weight: 700;
-  color: #9ca3af;
+  color: #374151;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   margin-bottom: 10px;
@@ -1634,9 +1640,9 @@ input[type=number] {
   padding: 6px 12px 8px; background: #f8fafc; border-bottom: 1px solid #e9eef2;
   font-size: 12px; line-height: 1.4;
 }
-.card-hyp-label { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.06em; }
+.card-hyp-label { font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.06em; }
 .card-hyp-val { font-family: monospace; color: #1e293b; font-size: 12px; }
-.card-hyp-sep { color: #cbd5e1; }
+.card-hyp-sep { color: #475569; }
 
 .modal-content {
   border-radius: var(--radius);
@@ -1666,7 +1672,7 @@ input[type=number] {
 .alert-warning {
   background: #fff8ec;
   border-color: #f1e0bf;
-  color: #8a6312;
+  color: #5f4308;
 }
 .results-empty-state {
   padding: 28px 24px;
@@ -1706,7 +1712,7 @@ input[type=number] {
 .power-options-line .radio-inline, .power-options-line .form-check-inline { margin: 0 !important; }
 .power-options-line .shiny-input-container > label.control-label { white-space: nowrap; }
 .power-options-line #nf_target, .power-options-line #nf_max_n { width: 80px; }
-.pa-k-note { color: #6b7280; font-size: 13px; white-space: nowrap; }
+.pa-k-note { color: #374151; font-size: 13px; white-space: nowrap; }
 .scenarios-inline {
   display: flex;
   align-items: center;
@@ -1714,7 +1720,7 @@ input[type=number] {
 }
 .scenarios-inline .form-group { margin-bottom: 0 !important; }
 .scenarios-inline span {
-  color: #6b7280;
+  color: #374151;
   font-size: 13px;
   white-space: nowrap;
 }
@@ -2531,7 +2537,7 @@ var ctx = overlay.getContext('2d');
           actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
           shinyjs::hidden(div(id = "stale_warning",
-            style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#b45309; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
+            style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#78350f; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
             icon("triangle-exclamation"), "Outdated — recompute")),
           tags$div(class = "btn-sep"),
           actionButton("show_all_plots",
@@ -2565,7 +2571,7 @@ var ctx = overlay.getContext('2d');
         actionButton("nf_run", tagList(icon("bolt"), " Compute results"),
                      class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
         shinyjs::hidden(div(id = "nf_stale_warning",
-          style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#b45309; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
+          style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#78350f; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
           icon("triangle-exclamation"), "Outdated — recompute")),
         tags$div(class = "btn-sep"),
         numericInput("nf_target", "Target power",    value = 0.8,  min = 0.01, max = 0.9999, step = 0.01, width = "auto"),
@@ -2662,7 +2668,7 @@ var ctx = overlay.getContext('2d');
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #64748b;
+  color: #334155;
   margin-bottom: 0.35rem;
 }
 .de-bf-table {
@@ -2693,7 +2699,7 @@ var ctx = overlay.getContext('2d');
 .de-bf-table .de-ha-row td {
   background: var(--teal-soft, #f0faf7);
   font-weight: 700;
-  color: var(--teal-strong, #0c5f59);
+  color: var(--teal-strong, #0a4f49);
 }
 .de-bf-table td:last-child {
   text-align: right;
@@ -2707,7 +2713,7 @@ var ctx = overlay.getContext('2d');
   border-radius: 6px;
   padding: 0.32rem 0.65rem;
   font-size: 0.78rem;
-  color: var(--teal-strong, #0c5f59);
+  color: var(--teal-strong, #0a4f49);
   font-family: monospace;
   margin-top: 0.5rem;
 }
@@ -2745,7 +2751,7 @@ var ctx = overlay.getContext('2d');
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #64748b;
+  color: #334155;
   text-align: center;
   padding-bottom: 1px;
 }
@@ -2765,7 +2771,7 @@ var ctx = overlay.getContext('2d');
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #64748b;
+  color: #334155;
   padding-bottom: 3px;
   padding-left: 2px;
 }
@@ -2783,7 +2789,7 @@ var ctx = overlay.getContext('2d');
 .de-joint-row td, .de-joint-row th {
   background: var(--teal-soft, #f0faf7) !important;
   font-weight: 700;
-  color: var(--teal-strong, #0c5f59);
+  color: var(--teal-strong, #0a4f49);
   border-top: 2px solid var(--teal-line, #cfe9e2) !important;
   border-bottom: 2px solid var(--teal-line, #cfe9e2) !important;
   padding: 6px 8px;
@@ -2870,7 +2876,7 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
                                                     margin = ggplot2::margin(b = 4)),
       axis.text.y        = ggplot2::element_blank(),
       axis.ticks.y       = ggplot2::element_blank(),
-      axis.title.x       = ggplot2::element_text(size = 10, color = "#4d607a"),
+      axis.title.x       = ggplot2::element_text(size = 10, color = "#334155"),
       panel.grid.major.x = ggplot2::element_line(color = "#e2e8f0", linewidth = 0.4),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor   = ggplot2::element_blank(),
@@ -2878,16 +2884,16 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
     )
 
   if (show_zero)
-    p <- p + ggplot2::geom_hline(yintercept = 0, color = "#94a3b8",
+    p <- p + ggplot2::geom_hline(yintercept = 0, color = "#334155",
                                  linewidth = 0.6, linetype = "solid")
 
   if (thr_in_range)
     p <- p + ggplot2::geom_hline(yintercept = log_thr, linetype = "dashed",
-                                 color = "#0f766e", linewidth = 1.0)
+                                 color = "#0b5c55", linewidth = 1.0)
 
   if (thr_neg_in_range)
     p <- p + ggplot2::geom_hline(yintercept = log_thr_neg, linetype = "dashed",
-                                 color = "#b45309", linewidth = 1.0)
+                                 color = "#78350f", linewidth = 1.0)
 
   mid_y        <- (y_lo + y_hi) / 2
   thr_on_right <- (thr_in_range     && log_thr     > mid_y) ||
@@ -2898,11 +2904,11 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   if (!is.na(pct_above))
     p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.32,
                                label = pct_above, hjust = lbl_hjust, size = 3.1,
-                               color = "#0f766e", fontface = "italic")
+                               color = "#0b5c55", fontface = "italic")
   if (!is.na(pct_below))
     p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.20,
                                label = pct_below, hjust = lbl_hjust, size = 3.1,
-                               color = "#b45309", fontface = "italic")
+                               color = "#78350f", fontface = "italic")
   p
 }
 
@@ -3085,7 +3091,7 @@ server <- function(input, output, session) {
     wiggle <- safe_num(input$h1_wiggle, 0.0000000001)
     init_column_defaults()
 
-    th <- function(lbl, ...) tags$th(style = "padding:4px 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:left; white-space:nowrap;", lbl, ...)
+    th <- function(lbl, ...) tags$th(style = "padding:4px 10px 8px; font-size:11px; color:#374151; font-weight:700; text-align:left; white-space:nowrap;", lbl, ...)
     sep_style <- "border-left:2px solid #e5e7eb; padding-left:14px;"
     pred_vols <- lapply(seq_len(n_pred), function(i) {
       rel_v  <- stored[[paste0("col_", i, "_h1_relation")]] %||% "≥"
@@ -3113,7 +3119,7 @@ server <- function(input, output, session) {
         tags$td(style = "padding:3px 10px 3px 0; font-size:13px; color:#374151; font-weight:600; white-space:nowrap;",
                 paste("Prediction", i)),
         tags$td(style = "padding:3px 5px;",
-          div(style = "font-size:12px; color:#0f766e; font-family:monospace; white-space:nowrap; margin-bottom:4px;", HTML(ha_full)),
+          div(style = "font-size:12px; color:#0b5c55; font-family:monospace; white-space:nowrap; margin-bottom:4px;", HTML(ha_full)),
           div(style = "display:flex; gap:4px; align-items:center;",
             sr_label(paste0("hyp_h1_rel_", i), paste0("H_A relation for prediction ", i)),
             selectInput(paste0("hyp_h1_rel_", i), NULL, choices = c("≤", "≥"), selected = pv$rel_v, width = "65px"),
@@ -3121,7 +3127,7 @@ server <- function(input, output, session) {
             numericInput(paste0("hyp_h1_ref_", i), NULL, value = pv$ref_v, min = -1, max = 1, step = 0.000001, width = "100px")
           )
         ),
-        tags$td(style = "padding:3px 10px; font-size:12px; color:#475569; font-family:monospace; white-space:nowrap;", h0_full),
+        tags$td(style = "padding:3px 10px; font-size:12px; color:#334155; font-family:monospace; white-space:nowrap;", h0_full),
         tags$td(style = paste0("padding:3px 5px; ", sep_style),
                 sr_label(paste0("hyp_p_exp_", i), paste0("Assumed treatment probability for prediction ", i)),
                 numericInput(paste0("hyp_p_exp_",  i), NULL, value = pe_v, min = 0, max = 1, step = 0.01, width = "80px")),
@@ -3149,7 +3155,7 @@ server <- function(input, output, session) {
       tags$td(colspan = "2", style = el_b, "")
     )
     sec_hdr <- function(...) {
-      tags$td(..., style = "padding:5px 10px 3px; font-size:10px; color:#6b7280; font-weight:700; text-align:center; letter-spacing:0.04em; text-transform:uppercase; border-top:2px solid #e5e7eb;")
+      tags$td(..., style = "padding:5px 10px 3px; font-size:10px; color:#374151; font-weight:700; text-align:center; letter-spacing:0.04em; text-transform:uppercase; border-top:2px solid #e5e7eb;")
     }
     jval_style <- "padding:3px 10px 5px; font-size:13px; color:#1e40af; font-weight:700; text-align:right; white-space:nowrap; border-bottom:2px solid #e5e7eb;"
 
@@ -3180,26 +3186,26 @@ server <- function(input, output, session) {
       tags$table(style = "border-collapse:collapse; min-width:900px; width:100%;",
         tags$thead(
           tags$tr(
-            tags$th(rowspan = "2", style = "padding:4px 10px 4px 0; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom;", "Prediction"),
-            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom;", HTML("Alternative hypothesis (H<sub>A</sub>)")),
-            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; vertical-align:bottom; white-space:nowrap;", "Null hypothesis (H₀)"),
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px 0; font-size:11px; color:#374151; font-weight:700; vertical-align:bottom;", "Prediction"),
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#374151; font-weight:700; vertical-align:bottom;", HTML("Alternative hypothesis (H<sub>A</sub>)")),
+            tags$th(rowspan = "2", style = "padding:4px 10px 4px; font-size:11px; color:#374151; font-weight:700; vertical-align:bottom; white-space:nowrap;", "Null hypothesis (H₀)"),
             tags$th(
               colspan = "2",
-              style = paste0("padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; text-align:left; white-space:nowrap; ", sep_style),
+              style = paste0("padding:4px 10px 4px; font-size:11px; color:#374151; font-weight:700; text-align:left; white-space:nowrap; ", sep_style),
               "Assumptions for Power Analysis"
             ),
             tags$th(
               colspan = "3",
-              style = paste0("padding:4px 10px 4px; font-size:11px; color:#6b7280; font-weight:700; text-align:center; white-space:nowrap; ", sep_style),
+              style = paste0("padding:4px 10px 4px; font-size:11px; color:#374151; font-weight:700; text-align:center; white-space:nowrap; ", sep_style),
               "Maximum Possible Bayes Factor"
             )
           ),
           tags$tr(
-            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#9ca3af; font-weight:600; text-align:left; ", sep_style), "Assumed θ_t"),
-            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#9ca3af; font-weight:600; text-align:left;", "Assumed θ_c"),
-            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap; ", sep_style), HTML("BF(H<sub>A</sub> vs UBM)")),
-            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap;", "BF(H₀ vs UBM)"),
-            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#6b7280; font-weight:700; text-align:right; white-space:nowrap;", HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)"))
+            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#374151; font-weight:600; text-align:left; ", sep_style), "Assumed θ_t"),
+            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#374151; font-weight:600; text-align:left;", "Assumed θ_c"),
+            tags$th(style = paste0("padding:0 10px 8px; font-size:11px; color:#374151; font-weight:700; text-align:right; white-space:nowrap; ", sep_style), HTML("BF(H<sub>A</sub> vs UBM)")),
+            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#374151; font-weight:700; text-align:right; white-space:nowrap;", "BF(H₀ vs UBM)"),
+            tags$th(style = "padding:0 10px 8px; font-size:11px; color:#374151; font-weight:700; text-align:right; white-space:nowrap;", HTML("BF(H<sub>A</sub> vs H<sub>0</sub>)"))
           )
         ),
         joint_body,
@@ -3314,7 +3320,7 @@ server <- function(input, output, session) {
     active_tab <- input$main_tabs %||% "hypotheses"
 
     if (is.na(thr) || !is.finite(thr) || thr <= 0) {
-      return(div(style = "padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
+      return(div(style = "padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#991b1b;",
                  icon("triangle-exclamation"), " Please enter a valid BF threshold τ (must be > 0)."))
     }
 
@@ -3330,7 +3336,7 @@ server <- function(input, output, session) {
     }, logical(1))
     wrong_side_div <- if (any(bad) && active_tab != "data_analysis") {
       div(class = "wrong-side-warning",
-          style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;",
+          style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0c4a6e;",
         icon("circle-info"),
         HTML(paste0(" <strong>Not a power analysis</strong> (prediction",
                     if (sum(bad) > 1) "s" else "", " ",
@@ -3419,7 +3425,7 @@ server <- function(input, output, session) {
       else if (!is.null(single_cond)) paste0(" One additional prediction with ", single_cond, " (or more extreme) would reach τ.")
       else ""
       div(id = "tau_warning", class = "tau-warning",
-          style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#b91c1c;",
+          style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#991b1b;",
         icon("triangle-exclamation"),
         HTML(paste0(" τ = ", fmt(thr), " exceeds the maximum possible ", crit_lbl, " of ", fmt(max_bf, digits = 4),
                     ". No sample size will reach this target for this hypothesis pair.", hint_body))
@@ -3429,7 +3435,7 @@ server <- function(input, output, session) {
     # Conventional test rule: all tests significant (conjunction) needs no alpha correction;
     # at least one test significant (disjunction) does (familywise error rate).
     rule_any <- identical(input$conv_rule, "any")
-    note_style <- "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0369a1;"
+    note_style <- "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0c4a6e;"
     bonf_div <- if (n_pred > 1 && active_tab %in% c("power_analysis", "sample_size")) {
       if (rule_any) {
         div(class = "bonferroni-note", style = note_style,
@@ -3514,7 +3520,7 @@ server <- function(input, output, session) {
         )
       } else {
         tags$tr(
-          tags$td(style = "padding:4px 8px; font-size:12px; color:#6b7280;", HTML(lbl)),
+          tags$td(style = "padding:4px 8px; font-size:12px; color:#374151;", HTML(lbl)),
           tags$td(style = "padding:4px 8px; font-size:12px; color:#374151; font-weight:600; text-align:right;", val)
         )
       }
@@ -3523,7 +3529,7 @@ server <- function(input, output, session) {
     bf_table <- tags$table(
       style = "border-collapse:collapse; width:100%; margin-top:4px; margin-bottom:2px;",
       tags$caption(
-        style = "text-align:left; font-size:10px; font-weight:700; color:#6b7280; text-transform:uppercase; letter-spacing:0.05em; padding-bottom:4px; caption-side:top; white-space:nowrap;",
+        style = "text-align:left; font-size:10px; font-weight:700; color:#374151; text-transform:uppercase; letter-spacing:0.05em; padding-bottom:4px; caption-side:top; white-space:nowrap;",
         "Maximum possible Bayes factor"
       ),
       tags$tbody(
@@ -3543,15 +3549,15 @@ server <- function(input, output, session) {
     sel   <- input$nf_bf_plot_type %||% "ha_vs_ubm"
     if (sel == "h0_vs_ubm")
       make_gg_violin(d$log_h0,    if (joint) "BF(jH<sub>0</sub> vs UBM)" else "BF(H<sub>0</sub> vs UBM)",
-                     "#cbd5e1", "#475569", d$log_thr,
+                     "#cbd5e1", "#334155", d$log_thr,
                      exact_pct_above = d$exact_h0_ubm,   exact_median_log10 = d$med_log10_h0)
     else if (sel == "ha_vs_h0")
       make_gg_violin(d$log_ratio, if (joint) "BF(jH<sub>A</sub> vs jH<sub>0</sub>)" else "BF(H<sub>A</sub> vs H<sub>0</sub>)",
-                     "#fef3c7", "#b45309", d$log_thr,
+                     "#fef3c7", "#78350f", d$log_thr,
                      exact_pct_above = d$exact_ha_h0,    exact_median_log10 = d$med_log10_ratio)
     else
       make_gg_violin(d$log_ha,    if (joint) "BF(jH<sub>A</sub> vs UBM)" else "BF(H<sub>A</sub> vs UBM)",
-                     "#ccfbf1", "#0f766e", d$log_thr,
+                     "#ccfbf1", "#0b5c55", d$log_thr,
                      exact_pct_above = d$exact_ha_ubm,   exact_median_log10 = d$med_log10_ha)
   }, res = 110)
   
@@ -3771,7 +3777,7 @@ server <- function(input, output, session) {
   # Explains the zigzag of the power curve under disjunction + Bonferroni (shown below the plots).
   disjunction_note <- function() {
     if (!identical(input$conv_rule, "any") || !isTRUE(input$use_bonferroni)) return(NULL)
-    div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+    div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0c4a6e;",
         HTML(paste0("&#9432; <strong>Why the curve zigzags.</strong> With Bonferroni, each test runs at the level &alpha;/k. ",
                     "Counts are whole numbers, so a test is significant only from a whole number of successes on. ",
                     "When k grows so far that one more success is needed, the power of a single test drops, and so does the curve.")))
@@ -4013,7 +4019,7 @@ server <- function(input, output, session) {
   grid_render_ok <- reactive({ !render_blocked() })
 
   grid_render_blocked_ui <- function() {
-    div(style = "padding:24px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;",
+    div(style = "padding:24px; color:#78350f; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;",
         "Waiting for confirmation of the large predictions × scenarios combination above.")
   }
 
@@ -4059,11 +4065,11 @@ server <- function(input, output, session) {
     if (is.null(nk) || is.null(nr) || !is.finite(nk) || !is.finite(nr) || nk < 1 || nr < 1) return(NULL)
     est <- (nk ^ 2) * nr
     ok  <- est <= grid_time_threshold
-    div(style = paste0("margin-top:10px; font-size:12px; color:", if (ok) "#166534" else "#b45309", ";"),
+    div(style = paste0("margin-top:10px; font-size:12px; color:", if (ok) "#14532d" else "#78350f", ";"),
         paste0("predictions² × scenarios = ", nk, "² × ", nr, " = ", format(est, big.mark = ","),
                " — threshold is ", format(grid_time_threshold, big.mark = ","), ". ",
                if (ok) "This is now within a comfortable range; closing…" else "Still above the threshold."),
-        div(style = "margin-top:6px; font-size:11px; color:#6b7280;",
+        div(style = "margin-top:6px; font-size:11px; color:#374151;",
             "k² because each additional prediction slows things down more than the previous one — not by a fixed amount, but by an increasing one (details: k−1 sequential FFT convolutions, each over a wider distribution than the last)."))
   })
 
@@ -4431,8 +4437,8 @@ server <- function(input, output, session) {
         type = "scatter",
         mode = "lines+markers",
         name = freq_metric_name(length(x)),
-        line = list(width = 3, color = "#0f766e", shape = "spline", smoothing = 0.6),
-        marker = list(size = 9, color = "#0f766e", line = list(width = 2, color = "#ffffff")),
+        line = list(width = 3, color = "#0b5c55", shape = "spline", smoothing = 0.6),
+        marker = list(size = 9, color = "#0b5c55", line = list(width = 2, color = "#ffffff")),
         hovertemplate = "Predictions 1 to %{x}<br>Conventional power: %{y:.4f}<extra></extra>"
       ) |>
       add_trace(
@@ -4441,8 +4447,8 @@ server <- function(input, output, session) {
         type = "scatter",
         mode = "lines+markers",
         name = bf_name,
-        line = list(width = 3, color = "#475569", dash = "dot", shape = "spline", smoothing = 0.6),
-        marker = list(size = 9, color = "#475569", symbol = "diamond", line = list(width = 2, color = "#ffffff")),
+        line = list(width = 3, color = "#334155", dash = "dot", shape = "spline", smoothing = 0.6),
+        marker = list(size = 9, color = "#334155", symbol = "diamond", line = list(width = 2, color = "#ffffff")),
         hovertemplate = paste0("Predictions 1 to %{x}<br>", bf_name, ": %{y:.4f}<extra></extra>")
       ) |>
       add_trace(
@@ -4457,7 +4463,7 @@ server <- function(input, output, session) {
         title = list(
           text = paste0("N = ", row_obj$n_value, " per group per prediction"),
           x = 0.02, xanchor = "left", y = 0.97,
-          font = list(size = 15, color = "#66768c")
+          font = list(size = 15, color = "#334155")
         ),
         paper_bgcolor = "#ffffff",
         plot_bgcolor = "#ffffff",
@@ -4467,21 +4473,21 @@ server <- function(input, output, session) {
         ),
         margin = list(l = 64, r = 28, b = 90, t = 50),
         xaxis = list(
-          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#66768c")),
+          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#334155")),
           showgrid = FALSE,
           zeroline = FALSE,
           showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
           ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
-          tickfont = list(size = 12, color = "#66768c"),
+          tickfont = list(size = 12, color = "#334155"),
           tickmode = "linear",
           dtick = 1
         ),
         yaxis = list(
-          title = list(text = prob_axis_name(length(x)), font = list(size = 13, color = "#66768c")),
+          title = list(text = prob_axis_name(length(x)), font = list(size = 13, color = "#334155")),
           range = c(0, 1.02),
           gridcolor = "#eef2f8",
           zeroline = FALSE,
-          tickfont = list(size = 12, color = "#66768c")
+          tickfont = list(size = 12, color = "#334155")
         ),
         shapes = lapply(c(0.2, 0.5, 0.8), function(yv) {
           list(type = "line", x0 = min(x), x1 = max(x), y0 = yv, y1 = yv,
@@ -4513,7 +4519,7 @@ server <- function(input, output, session) {
                 footer = div(
                   style = "display:flex; justify-content:space-between; align-items:center;",
                   downloadButton("dl_power_curve", "Save plot",
-                                 style = "background:#0f766e; color:#fff; border:none;"),
+                                 style = "background:#0b5c55; color:#fff; border:none;"),
                   modalButton("Dismiss")
                 ),
                 size = "l",
@@ -4585,14 +4591,14 @@ server <- function(input, output, session) {
               output[[plot_id]] <- renderPlot({
                 j <- bf_prefix
                 p1 <- make_gg_violin(log_h0,    paste0("BF(", j, "H<sub>0</sub> vs UBM)"),
-                                     "#cbd5e1", "#475569", log_thr,
+                                     "#cbd5e1", "#334155", log_thr,
                                      exact_median_log10 = log10(s_exact$median_bf_h0))
                 p2 <- make_gg_violin(log_ha,    paste0("BF(", j, "H<sub>A</sub> vs UBM)"),
-                                     "#ccfbf1", "#0f766e", log_thr,
+                                     "#ccfbf1", "#0b5c55", log_thr,
                                      exact_pct_above = exact_ha_ubm,
                                      exact_median_log10 = log10(s_exact$median_bf_ha))
                 p3 <- make_gg_violin(log_ratio, paste0("BF(", j, "H<sub>A</sub> vs ", j, "H<sub>0</sub>)"),
-                                     "#fef3c7", "#b45309", log_thr,
+                                     "#fef3c7", "#78350f", log_thr,
                                      exact_pct_above = exact_ha_h0,
                                      exact_median_log10 = log10(s_exact$median_bf_ratio))
                 patchwork::wrap_plots(p1, p2, p3, nrow = 3, ncol = 1)
@@ -4605,7 +4611,7 @@ server <- function(input, output, session) {
                   footer = div(
                     style = "display:flex; justify-content:space-between; align-items:center;",
                     downloadButton("dl_bf_boxplot", "Save plot",
-                                   style = "background:#0f766e; color:#fff; border:none;"),
+                                   style = "background:#0b5c55; color:#fff; border:none;"),
                     modalButton("Dismiss")
                   ),
                   size = "l",
@@ -4737,7 +4743,7 @@ server <- function(input, output, session) {
                 modalDialog(
                   title = paste("Scenario", rr, "— Prediction", cc, ": outcome probability table"),
                   tags$div(
-                    style = "margin-bottom:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#166534;",
+                    style = "margin-bottom:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#14532d;",
                     HTML(
                       if (pairs_excluded) paste0(
                         "<strong>", n_kept, " of ", n_total, " outcome pairs used.</strong>",
@@ -4757,7 +4763,7 @@ server <- function(input, output, session) {
                   DT::DTOutput(dt_id),
                   tags$div(
                     id = paste0("note_", dt_id),
-                    style = "display:none; margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#4b5563;",
+                    style = "display:none; margin-top:12px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; font-size:12px; color:#374151;",
                     HTML("<strong>Median BF</strong>: the median Bayes factor you would expect to observe if the true parameters are θ<sub>t</sub> and θ<sub>c</sub>. Each possible outcome pair (control count, treatment count) occurs with probability P(outcome) under the assumed true values; the median BF is the BF at which the cumulative probability first reaches 50%. In other words, there is a 50% chance of observing a BF <em>below</em> this value and a 50% chance of observing a BF <em>above</em> it.")
                   ),
                   footer = modalButton("Close"),
@@ -4787,7 +4793,7 @@ server <- function(input, output, session) {
     bf_trace_label <- paste0("Probability of ", bf_joint_tag, " > ", thr_val)
     bf_hover_label <- paste0("Probability of ", bf_joint_tag, " > ", thr_val)
 
-    palette <- c("#0f766e", "#475569", "#b45309", "#7c3aed", "#be123c",
+    palette <- c("#0b5c55", "#334155", "#78350f", "#7c3aed", "#be123c",
                  "#0e7490", "#4d7c0f", "#a21caf", "#1d4ed8", "#9f1239")
     p <- plot_ly()
     for (r in seq_len(max(1L, as.integer(safe_num(input$n_rows, 1L))))) {
@@ -4831,17 +4837,17 @@ server <- function(input, output, session) {
                       title = list(text = paste0("Sample size per group per prediction<br>(BF evidence threshold τ = ", thr_val, ")"), font = list(size = 10.5))),
         margin = list(l = 64, r = 200, b = 58, t = 28),
         xaxis = list(
-          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#66768c")),
+          title = list(text = "Joint across predictions 1 to k", font = list(size = 13, color = "#334155")),
           showgrid = FALSE, zeroline = FALSE,
           showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
           ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
-          tickfont = list(size = 12, color = "#66768c"), tickmode = "linear", dtick = 1,
+          tickfont = list(size = 12, color = "#334155"), tickmode = "linear", dtick = 1,
           range = list(0.5, input$n_cols + 0.5)
         ),
         yaxis = list(
-          title = list(text = prob_axis_name(n_cols), font = list(size = 13, color = "#66768c")),
+          title = list(text = prob_axis_name(n_cols), font = list(size = 13, color = "#334155")),
           range = c(0, 1.02), gridcolor = "#eef2f8", zeroline = FALSE,
-          tickfont = list(size = 12, color = "#66768c")
+          tickfont = list(size = 12, color = "#334155")
         ),
         shapes = lapply(c(0.2, 0.5, 0.8), function(yv)
           list(type = "line", x0 = 1, x1 = input$n_cols, y0 = yv, y1 = yv,
@@ -4857,7 +4863,7 @@ server <- function(input, output, session) {
       footer = div(
         style = "display:flex; justify-content:space-between; align-items:center;",
         downloadButton("dl_all_curves", "Save plot",
-                       style = "background:#0f766e; color:#fff; border:none;"),
+                       style = "background:#0b5c55; color:#fff; border:none;"),
         modalButton("Dismiss")
       ),
       size = "l", easyClose = TRUE
@@ -4962,7 +4968,7 @@ server <- function(input, output, session) {
       footer = div(
         style = "display:flex; justify-content:space-between; align-items:center;",
         downloadButton("dl_heatmap", "Save plot",
-                       style = "background:#0f766e; color:#fff; border:none;"),
+                       style = "background:#0b5c55; color:#fff; border:none;"),
         modalButton("Dismiss")
       ),
       size = "l", easyClose = TRUE
@@ -5265,8 +5271,8 @@ server <- function(input, output, session) {
         tags$tr(
           tags$td(tags$strong(HTML(label))),
           tags$td(colspan = "3",
-            tags$span(style = "color:#b45309;", paste0("Not achievable within N = ", max_n)),
-            tags$span(style = "color:#9ca3af; font-size:12px; margin-left:6px;",
+            tags$span(style = "color:#78350f;", paste0("Not achievable within N = ", max_n)),
+            tags$span(style = "color:#374151; font-size:12px; margin-left:6px;",
                       "— try increasing 'Max N to search' or adding more predictions")
           )
         )
@@ -5275,7 +5281,7 @@ server <- function(input, output, session) {
           tags$td(tags$strong(HTML(label))),
           tags$td(style = paste0("color:", accent_col, "; font-weight:600;"), n_val),
           tags$td(paste0(round(power_val * 100, 2), "%")),
-          tags$td(style = "color:#6b7280;", total_participants)
+          tags$td(style = "color:#374151;", total_participants)
         )
       }
     }
@@ -5318,9 +5324,9 @@ server <- function(input, output, session) {
 
     result_ui <- div(
       style = "margin-top:14px;",
-      tags$p(style = "font-size:13px; color:#6b7280; margin-bottom:2px;",
+      tags$p(style = "font-size:13px; color:#374151; margin-bottom:2px;",
              paste0("Target: ", round(target * 100, 1), "% — ", pred_label)),
-      tags$p(style = "font-size:12px; color:#9ca3af; margin-bottom:6px;",
+      tags$p(style = "font-size:12px; color:#374151; margin-bottom:6px;",
              "N is the number of participants per group (control and treatment). Total = N × 2 × number of predictions."),
       div(style = "margin-top:14px; padding-top:10px; border-top:2px solid #e5e7eb;",
         tags$table(
@@ -5347,7 +5353,7 @@ server <- function(input, output, session) {
           )
         ),
         if (!is.na(savings_pct) && savings_n > 0)
-          div(style = "margin-top:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#166534;",
+          div(style = "margin-top:10px; padding:8px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:13px; color:#14532d;",
               tags$strong(paste0(savings_pct, "% fewer participants ")),
               paste0("with the joint Bayes factor design vs. conventional power analysis",
                      " — saving ", savings_n * 2 * pred_idx, " participants in total",
@@ -5356,14 +5362,14 @@ server <- function(input, output, session) {
           ratio_lbl <- if (!is.na(n_bayes) && !is.na(n_freq) && n_freq > 0)
             paste0("1 : ", round(n_bayes / n_freq, 2))
           else "—"
-          div(style = "margin-top:10px; padding:8px 12px; background:#fefce8; border:1px solid #fde68a; border-radius:6px; font-size:13px; color:#92400e;",
+          div(style = "margin-top:10px; padding:8px 12px; background:#fefce8; border:1px solid #fde68a; border-radius:6px; font-size:13px; color:#78350f;",
               "Conventional vs. Bayes factor design: ",
               tags$strong(ratio_lbl),
               " — conventional power analysis requires fewer participants here.")
         }
       ),
       if (!is.null(bf_window))
-        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0c4a6e;",
             HTML(paste0(
               "&#9432; <strong>Caution: not a sample-size recommendation.</strong> An assumed effect lies outside H<sub>A</sub>, so at least one prediction is false in this scenario. ",
               "The joint Bayes factor can still favour jH<sub>A</sub> over the UBM at moderate N, because the correct predictions raise the product faster than the wrong one lowers it. This holds from N = ", n_bayes,
@@ -5373,7 +5379,7 @@ server <- function(input, output, session) {
               "A high joint Bayes factor does not show that every prediction is correct; check the single-prediction Bayes factors."
             ))),
       if (bayes_adjusted || freq_adjusted)
-        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0369a1;",
+        div(style = "margin-top:8px; padding:6px 10px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; font-size:12px; color:#0c4a6e;",
             HTML(paste0(
               "&#9432; ",
               if (bayes_adjusted && freq_adjusted)
@@ -5387,7 +5393,7 @@ server <- function(input, output, session) {
             ))),
       if (!is.na(n_bayes))
         div(style = "margin-top:18px; padding-top:10px; border-top:2px solid #e5e7eb;",
-          div(style = "margin-bottom:6px; font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:0.06em; text-transform:uppercase;",
+          div(style = "margin-bottom:6px; font-size:11px; font-weight:700; color:#374151; letter-spacing:0.06em; text-transform:uppercase;",
               paste0("BF distribution at N = ", n_bayes, "")),
           div(style = "margin-bottom:4px;",
             radioButtons("nf_bf_plot_type", NULL,
@@ -5607,14 +5613,14 @@ server <- function(input, output, session) {
 
       j <- hist_data$bf_prefix
       p1 <- make_gg_violin(hist_data$log_h0,    paste0("BF(", j, "H<sub>0</sub> vs UBM)"),
-                           "#cbd5e1", "#475569", hist_data$log_thr,
+                           "#cbd5e1", "#334155", hist_data$log_thr,
                            exact_median_log10 = hist_data$med_log10_h0)
       p2 <- make_gg_violin(hist_data$log_ha,    paste0("BF(", j, "H<sub>A</sub> vs UBM)"),
-                           "#ccfbf1", "#0f766e", hist_data$log_thr,
+                           "#ccfbf1", "#0b5c55", hist_data$log_thr,
                            exact_pct_above = hist_data$exact_ha_ubm,
                            exact_median_log10 = hist_data$med_log10_ha)
       p3 <- make_gg_violin(hist_data$log_ratio, paste0("BF(", j, "H<sub>A</sub> vs ", j, "H<sub>0</sub>)"),
-                           "#fef3c7", "#b45309", hist_data$log_thr,
+                           "#fef3c7", "#78350f", hist_data$log_thr,
                            exact_pct_above = hist_data$exact_ha_h0,
                            exact_median_log10 = hist_data$med_log10_ratio)
 
@@ -5633,7 +5639,7 @@ server <- function(input, output, session) {
       n_rows   = isolate(input$n_rows),
       n_cols   = isolate(input$n_cols),
       thr      = isolate(input$bf_threshold),
-      pal      = c("#0f766e","#475569","#b45309","#7c3aed","#be123c",
+      pal      = c("#0b5c55","#334155","#78350f","#7c3aed","#be123c",
                    "#0e7490","#4d7c0f","#a21caf","#1d4ed8","#9f1239"),
       heat_cols = colorRampPalette(c("#dc2626","#facc15","#22c55e"))(100)
     )
