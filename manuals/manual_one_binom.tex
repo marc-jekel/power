@@ -51,7 +51,7 @@ The sidebar changes with the active tab. All tabs show the number of predictions
 At the bottom, the sidebar shows the version, a feedback link, and a link to the source code. The Predictions and assumptions tab adds \textit{Set all} and \textit{Minimum separation} (see below). The Power and Sample size tabs add the following inputs, a panel with the maximum possible Bayes factor for each comparison, and the settings under Advanced Settings:
 
 \begin{itemize}
-  \item \textit{BF evidence threshold $\tau$.} Common values are 3 (moderate), 10 (strong), and 30 (very strong evidence; Lee \& Wagenmakers, 2014).
+  \item \textit{BF evidence threshold $\tau$.} Common values are 3, 10 (the default), and 30; a larger $\tau$ demands stronger evidence.
   \item \textit{Type I error rate $\alpha$} (default .05) applies to conventional power only.
   \item \textit{Conventional test} and \textit{Bonferroni correction}. \textit{All tests significant (conjunction)}, the default, counts a result only if all $k$ tests are significant at level $\alpha$. Its power is the product of the single powers, and it needs no correction of $\alpha$ (Rubin, 2021). \textit{At least one test significant (disjunction)} counts a result if any test is significant, so the familywise Type I error rate grows with $k$ (Rubin, 2021). The app then ticks Bonferroni correction ($\alpha/k$ per test), and you can untick it. The rule changes only conventional power, which uses a one-sided exact binomial test for each prediction.
 \end{itemize}
@@ -155,7 +155,6 @@ $N$ & $k = 6$ & $k = 15$ & $k = 30$ \\
 \begin{list}{}{\leftmargin=0.5in \itemindent=-0.5in \itemsep=0pt \parsep=0pt}
   \item Jekel, M., Regenwetter, M., Cavagnaro, D.~R., \& Chen, M. (2026). \textit{You may not be so powerless after all: Hold that sample size} [Manuscript in preparation].
   \item Kelter, R., \& Pawel, S. (2025). \textit{Bayesian power and sample size calculations for Bayes factors in the binomial setting}. arXiv. \url{https://arxiv.org/abs/2502.02914}
-  \item Lee, M.\ D., \& Wagenmakers, E.-J. (2014). \textit{Bayesian cognitive modeling: A practical course}. Cambridge University Press. \url{https://doi.org/10.1017/CBO9781139087759}
   \item Rubin, M. (2021). When to adjust alpha during multiple testing: A consideration of disjunction, conjunction, and individual testing. \textit{Synthese, 199}, 10969--11000. \url{https://doi.org/10.1007/s11229-021-03276-4}
 \end{list}
 
