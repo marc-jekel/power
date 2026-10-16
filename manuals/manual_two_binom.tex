@@ -18,10 +18,8 @@
 \begin{document}
 \doublespacing
 \makeatletter
-\b@level@one@skip=0.2\baselineskip \@plus 0.2ex \@minus 0.2ex
-\e@level@one@skip=0.2\baselineskip \@plus 0.2ex
-\b@level@two@skip=0.2\baselineskip \@plus 0.2ex \@minus 0.2ex
-\e@level@two@skip=0.2\baselineskip \@plus 0.2ex
+\renewcommand{\section}{\@startsection{section}{1}{\z@}{14pt \@plus 3pt \@minus 2pt}{7pt \@plus 2pt}{\singlespacing\centering\normalfont\normalsize\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}{12pt \@plus 3pt \@minus 2pt}{6pt \@plus 2pt}{\singlespacing\normalfont\normalsize\bfseries}}
 \makeatother
 
 \begin{center}
