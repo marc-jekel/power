@@ -5699,11 +5699,11 @@ server <- function(input, output, session) {
       on.exit({ par(old_par); dev.off() }, add = TRUE)
 
       left_mar <- max(nchar(n_vals)) * 0.55 + 2
-      par(mar = c(4.5, left_mar, 2.5, 7.5), las = 1, family = "sans", cex = 0.9)
+      par(mar = c(4.5, left_mar, 1, 9), las = 1, family = "sans", cex = 0.9)
       image(x = seq_len(n_cols), y = seq_len(n_rows), z = t(z_mat),
             col = heat_cols, zlim = c(0, 1),
             xlab = "Joint across predictions 1 to k", ylab = "Sample size per group per prediction",
-            main = thr_lbl, cex.main = 0.95, font.main = 1, axes = FALSE)
+            main = "", axes = FALSE)
       axis(1, at = seq_len(n_cols), cex.axis = 0.8)
       axis(2, at = seq_len(n_rows), labels = n_vals, cex.axis = 0.8)
       box()
@@ -5718,8 +5718,8 @@ server <- function(input, output, session) {
       rect(bar_x0, bar_y[1], bar_x1, bar_y[101], xpd = TRUE)
       text(lab_dx, c(bar_y[1], bar_y[51], bar_y[101]),
            c("0", "0.5", "1"), xpd = TRUE, cex = 0.75, adj = 0)
-      text(bar_x0, bar_y[101] + (bar_y[101] - bar_y[1]) * 0.07,
-           prob_axis_name(n_cols), xpd = TRUE, cex = 0.72, adj = 0, font = 2)
+      bar_lbl <- if (identical(metric, "freq")) thr_lbl else paste0(prob_axis_name(n_cols), " of ", thr_lbl)
+      mtext(bar_lbl, side = 4, line = 6.2, las = 0, cex = 0.8)
     }
   )
 
