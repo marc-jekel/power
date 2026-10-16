@@ -3765,6 +3765,12 @@ server <- function(input, output, session) {
     any(outside)
   }
   bf_metric_name   <- function(n_pred) if (outside_ha(n_pred)) "Bayes factor support" else "Bayes factor power"
+
+  # Legend wording for the Bayes factor line: when the assumed effect lies outside H_A it is a probability, say so.
+  bf_legend_name <- function(n_pred) {
+    if (!outside_ha(n_pred)) return(bf_metric_name(n_pred))
+    paste0("Probability BF(", if (n_pred > 1) "jHA" else "HA", " vs UBM) > ", fmt(input$bf_threshold))
+  }
   # Name of the frequentist number: Conventional power while every theta is inside H_A,
   # otherwise a neutral description (flag_n: how many predictions decide the switch).
   # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
@@ -4827,7 +4833,7 @@ server <- function(input, output, session) {
         add_trace(
           x = x, y = bf_props,
           type = "scatter", mode = "lines+markers",
-          name = bf_metric_name(n_cols),
+          name = bf_legend_name(n_cols),
           legendgroup = paste0("scenario_", r),
           line   = list(width = 2.2, color = col_r, dash = "dot", shape = "spline", smoothing = 0.6),
           marker = list(size = 6, color = col_r, symbol = "diamond", line = list(width = 1.5, color = "#ffffff")),
@@ -5702,15 +5708,17 @@ server <- function(input, output, session) {
       axis(2, at = seq_len(n_rows), labels = n_vals, cex.axis = 0.8)
       box()
       usr    <- par("usr")
-      bar_x0 <- usr[2] + 0.4; bar_x1 <- usr[2] + 0.75
+      bar_x0 <- grconvertX(par("plt")[2] + 0.015, from = "nfc", to = "user")
+      bar_x1 <- grconvertX(par("plt")[2] + 0.04,  from = "nfc", to = "user")
+      lab_dx <- grconvertX(par("plt")[2] + 0.05,  from = "nfc", to = "user")
       bar_y  <- seq(usr[3], usr[4], length.out = 101)
       for (i in seq_len(100))
         rect(bar_x0, bar_y[i], bar_x1, bar_y[i + 1],
              col = heat_cols[i], border = NA, xpd = TRUE)
       rect(bar_x0, bar_y[1], bar_x1, bar_y[101], xpd = TRUE)
-      text(bar_x1 + 0.15, c(bar_y[1], bar_y[51], bar_y[101]),
+      text(lab_dx, c(bar_y[1], bar_y[51], bar_y[101]),
            c("0", "0.5", "1"), xpd = TRUE, cex = 0.75, adj = 0)
-      text(bar_x1 + 0.15, bar_y[101] + (bar_y[101] - bar_y[1]) * 0.07,
+      text(bar_x0, bar_y[101] + (bar_y[101] - bar_y[1]) * 0.07,
            prob_axis_name(n_cols), xpd = TRUE, cex = 0.72, adj = 0, font = 2)
     }
   )
@@ -5767,7 +5775,7 @@ server <- function(input, output, session) {
         y_leg2 <- grconvertY(par("plt")[3],          from = "nfc", to = "user")
         legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
                lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-               legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_metric_name(n_cols))),
+               legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_legend_name(n_cols))),
                col = "grey30", yjust = 0)
       }
     }
@@ -5818,7 +5826,7 @@ server <- function(input, output, session) {
              title = "Sample size per group\nper prediction")
       legend(x_leg, y_leg2, xpd = TRUE, bty = "n", cex = 1.0,
              lwd = 2, lty = c(2, 1), pch = c(23, 19), pt.bg = c("white", NA),
-             legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_metric_name(n_cols))),
+             legend = wrap_pdf_label(c(freq_metric_name(n_cols), bf_legend_name(n_cols))),
              col = "grey30", yjust = 0)
     }
   )
