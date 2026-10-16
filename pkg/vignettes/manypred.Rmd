@@ -221,12 +221,19 @@ that amounts to almost nothing.
 ## Reporting a table
 
 `latex_table()` formats a `power_grid()` result as a `booktabs` table in the
-style of the manuscript's tables. It returns LaTeX source as plain text (shown
-below); it does not run LaTeX itself, and an HTML page cannot render raw LaTeX
-either, so this only *displays* the source rather than a typeset table —
-paste it into a `.tex` document to see it typeset.
+style of the manuscript's tables. It returns LaTeX source, which you paste into
+a `.tex` document; the code below only prints that source, with long lines
+wrapped for display.
 
 ```{r latex-table}
 g5 <- power_grid(n = c(5, 10, 20, 100), k = c(6, 15, 30))
-latex_table(g5, caption = "Bayes Factor Power to Support jH_A (over UBM)")
+tex <- latex_table(g5, caption = "Bayes Factor Power to Support jH_A (over UBM)")
+cat(unlist(lapply(strsplit(as.character(tex), "\n")[[1]], strwrap, width = 78, exdent = 4)),
+    sep = "\n")
+```
+
+Pasted into a document, the source above typesets as:
+
+```{r latex-table-image, echo = FALSE, out.width = "100%"}
+knitr::include_graphics("latex_table.png")
 ```
