@@ -4,7 +4,7 @@
 #' the app's APA table export: one row per sample size and, for each chosen
 #' number of predictions, the Bayes factor power, the conventional power and
 #' the median Bayes factor. The function only returns LaTeX text; it does not
-#' run LaTeX. The table needs the `booktabs` and `amsmath` packages.
+#' run LaTeX. The table needs the `booktabs`, `threeparttable` (option `flushleft`), and `amsmath` packages.
 #'
 #' @param x A `manypred_grid` object from [power_grid()].
 #' @param k The numbers of predictions to show as column groups. By default all
@@ -77,6 +77,7 @@ latex_table <- function(x, k = NULL, columns = c("bf_power", "power", "median_bf
     "\\centering",
     sprintf("\\caption{%s}", caption),
     if (!is.null(label)) sprintf("\\label{%s}", label),
+    "\\begin{threeparttable}",
     sprintf("\\begin{tabular}{c%s}", strrep("c", m * length(k))),
     "\\toprule",
     sprintf("$N$ & %s \\\\", spanners),
@@ -86,14 +87,17 @@ latex_table <- function(x, k = NULL, columns = c("bf_power", "power", "median_bf
     body,
     "\\bottomrule",
     "\\end{tabular}",
-    "\\par\\smallskip\\raggedright",
-    sprintf("{\\footnotesize \\textit{Note.} %s}", paste(note_parts, collapse = " ")),
+    "\\begin{tablenotes}[flushleft]",
+    sprintf("\\footnotesize \\item[] \\textit{Note.} %s", paste(note_parts, collapse = " ")),
+    "\\end{tablenotes}",
+    "\\end{threeparttable}",
     "\\end{table}"
   ), collapse = "\n")
 
   if (isTRUE(standalone)) {
     tex <- paste(c("\\documentclass[11pt]{article}",
                    "\\usepackage{booktabs}",
+                   "\\usepackage[flushleft]{threeparttable}",
                    "\\usepackage{amsmath}",
                    "\\usepackage{textcomp}",
                    "\\begin{document}",

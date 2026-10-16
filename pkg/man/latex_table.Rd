@@ -39,7 +39,7 @@ Formats the results of \code{\link[=power_grid]{power_grid()}} as a \code{bookta
 the app's APA table export: one row per sample size and, for each chosen
 number of predictions, the Bayes factor power, the conventional power and
 the median Bayes factor. The function only returns LaTeX text; it does not
-run LaTeX. The table needs the \code{booktabs} and \code{amsmath} packages.
+run LaTeX. The table needs the \code{booktabs}, \code{threeparttable} (option \code{flushleft}), and \code{amsmath} packages.
 }
 \examples{
 g <- power_grid(n = c(5, 10), k = c(1, 3, 6))

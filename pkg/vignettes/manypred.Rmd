@@ -222,7 +222,7 @@ that amounts to almost nothing.
 
 `latex_table()` formats a `power_grid()` result as a `booktabs` table in the
 style of the manuscript's tables. It returns LaTeX source, which you paste into
-a `.tex` document; the code below only prints that source, with long lines
+a `.tex` document that loads `booktabs`, `threeparttable`, and `amsmath`; the code below only prints that source, with long lines
 wrapped for display.
 
 ```{r latex-table}
