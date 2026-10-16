@@ -86,7 +86,7 @@ latex_table <- function(x, k = NULL, columns = c("bf_power", "power", "median_bf
     body,
     "\\bottomrule",
     "\\end{tabular}",
-    "\\par\\smallskip",
+    "\\par\\smallskip\\raggedright",
     sprintf("{\\footnotesize \\textit{Note.} %s}", paste(note_parts, collapse = " ")),
     "\\end{table}"
   ), collapse = "\n")
