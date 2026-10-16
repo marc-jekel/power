@@ -44,7 +44,7 @@ The sidebar changes with the active tab. All tabs show the number of predictions
 
 \begin{itemize}
   \item \textit{Number of predictions $k$.} This input sets how many predictions the study makes. If $k$ and the number of scenarios (the sample sizes that the Power tab computes side by side) are both large, a dialog warns about the computing time and lets you adjust both numbers. If a required field is empty when you click \textit{Compute results}, the dialog ``Missing input'' names it.
-  \item \textit{Warnings.} The note ``Not a power analysis'' appears if you assume an effect outside $H_A$. A warning appears if $\tau$ exceeds the maximum possible Bayes factor, because no sample size can then reach the target; it also says how many predictions you would need to add. For several predictions, a note tells you whether your conventional test needs a Bonferroni correction.
+  \item \textit{Warnings.} The note ``Not a power analysis'' appears if you assume an effect outside $H_A$. A warning appears if $\tau$ exceeds the maximum possible Bayes factor, because no sample size can then reach the target. It suggests two ways out: add more predictions like the last one, or add one prediction with a more restrictive hypothesis, which narrows the range of $H_A$ (for example a higher threshold). With $k > 1$, the Power and Sample size tabs also show a note on whether your conventional test needs a Bonferroni correction.
   \item \textit{Session.} \textit{Save} downloads all inputs as an \texttt{.rds} file, and \textit{Restore} loads such a file. \textit{Save} becomes active after you change an input.
 \end{itemize}
 
