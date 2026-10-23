@@ -4449,6 +4449,8 @@ server <- function(input, output, session) {
                 modalDialog(
                   title = modal_title,
                   plotOutput(plot_id, height = "720px"),
+                  div(style = "margin-top:6px; font-size:12px; color:#334155;",
+                      "Violin: distribution of the Bayes factor across simulated data sets (2000 draws). Box: quartiles with the median line. The printed median and the percentages are exact."),
                   footer = div(
                     style = "display:flex; justify-content:space-between; align-items:center;",
                     downloadButton("dl_bf_boxplot", "Save plot",
