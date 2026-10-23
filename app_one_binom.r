@@ -416,10 +416,10 @@ make_card <- function(id_prefix, title,
   use_ratio_pa <- identical(pa_bf_type, "ha_vs_h0")
   bf_label <- if (use_ratio_pa) {
     if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs H<sub>0</sub>) > ", fmt_prob(bf_threshold))
-    else                   paste0("Probability BF(jH<sub>A</sub> vs jH<sub>0</sub>) > ", fmt_prob(bf_threshold))
+    else                   paste0("Probability BF(jH<sub>A</sub> vs jH<sub>0</sub>) > ", fmt_prob(bf_threshold), "<br><span style='font-weight:400;'>(predictions 1 to ", n_conditions, ")</span>")
   } else {
     if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs UBM) > ", fmt_prob(bf_threshold))
-    else                   paste0("Probability BF(jH<sub>A</sub> vs UBM) > ", fmt_prob(bf_threshold))
+    else                   paste0("Probability BF(jH<sub>A</sub> vs UBM) > ", fmt_prob(bf_threshold), "<br><span style='font-weight:400;'>(predictions 1 to ", n_conditions, ")</span>")
   }
   bf_val <- if (use_ratio_pa) prop_above_threshold_ratio else prop_above_threshold
 
@@ -458,7 +458,7 @@ make_card <- function(id_prefix, title,
     div(
       class = "card-section card-table-section",
       div(class = "card-section-title",
-          if (n_conditions > 1) "Joint Bayes factors" else "Bayes factors"),
+          if (n_conditions > 1) paste0("Joint Bayes factors, predictions 1 to ", n_conditions) else "Bayes factors"),
       make_bf_summary_table(
         mean_bf_h0 = mean_bf_h0,
         mean_bf_ha = mean_bf_ha,
@@ -2631,12 +2631,23 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   clean_base <- base_brks[!sapply(base_brks, too_close)]
   brks <- sort(c(clean_base, extra_brks))
   lbls <- ifelse(brks %in% extra_brks, extra_lbls[match(brks, extra_brks)], bf_lbl(brks))
+  # Half violin (upper side only) with the box underneath it. Density as in ggplot2::geom_violin
+  # (trim = FALSE, scale = "width"), drawn by hand because ggplot2 has no half-violin geom.
+  vv   <- vals[is.finite(vals)]
+  half <- ggplot2::geom_blank()
+  if (length(unique(vv)) > 1L) {
+    bw   <- stats::bw.nrd0(vv)
+    dn   <- stats::density(vv, bw = bw, n = 512, from = min(vv) - 3 * bw, to = max(vv) + 3 * bw)
+    poly <- data.frame(x = c(0.30 * dn$y / max(dn$y), rep(0, length(dn$y))), y = c(dn$x, rev(dn$x)))
+    half <- ggplot2::geom_polygon(data = poly, ggplot2::aes(x = x, y = y), inherit.aes = FALSE,
+                                  fill = fill_col, color = line_col, alpha = 0.55)
+  }
   p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
-    ggplot2::geom_violin(width = 0.5, fill = fill_col, color = line_col,
-                         alpha = 0.55, trim = FALSE, scale = "width") +
-    ggplot2::geom_boxplot(width = 0.09, fill = "white", color = line_col,
+    half +
+    ggplot2::geom_boxplot(data = data.frame(x = -0.07, y = vv), ggplot2::aes(x = x, y = y, group = 1),
+                          width = 0.09, fill = "white", color = line_col,
                           outlier.shape = NA, coef = 0, linewidth = 0.8) +
-    ggplot2::annotate("text", y = med_log, x = -0.10, label = med_label,
+    ggplot2::annotate("text", y = med_log, x = -0.19, label = med_label,
                       size = 2.9, color = line_col, fontface = "bold", hjust = 0.5) +
     ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi)) +
     ggplot2::scale_y_continuous(name = "Bayes factor", breaks = brks, labels = lbls) +
@@ -4450,7 +4461,7 @@ server <- function(input, output, session) {
                   title = modal_title,
                   plotOutput(plot_id, height = "720px"),
                   div(style = "margin-top:6px; font-size:12px; color:#334155;",
-                      "Violin: distribution of the Bayes factor across simulated data sets (2000 draws). Box: quartiles with the median line. The printed median and the percentages are exact."),
+                      "Curve: distribution of the Bayes factor across simulated data sets (2000 draws). Box: quartiles with the median line. The printed median and the percentages are exact."),
                   footer = div(
                     style = "display:flex; justify-content:space-between; align-items:center;",
                     downloadButton("dl_bf_boxplot", "Save plot",

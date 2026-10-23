@@ -110,7 +110,7 @@ plot(g_curve, type = "heatmap")
 ### Distribution of the Bayes factor at one sample size
 
 `bf_distribution()` gives the full sampling distribution (not just its
-median), for the violin/box plots the app shows, e.g. Figure 4 at N = 40,
+median), for the half-violin/box plots the app shows, e.g. Figure 4 at N = 40,
 k = 30 predictions in the two-group design:
 
 ```{r figure-violin, fig.width = 6.5, fig.height = 2.6, eval = requireNamespace("ggplot2", quietly = TRUE)}
