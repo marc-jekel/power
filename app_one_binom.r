@@ -602,12 +602,6 @@ ui <- page_sidebar(
   ),
 
   tags$head(
-    tags$link(rel = "preconnect", href = "https://fonts.googleapis.com"),
-    tags$link(rel = "preconnect", href = "https://fonts.gstatic.com", crossorigin = ""),
-    tags$link(
-      rel = "stylesheet",
-      href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-    ),
     tags$style(HTML("
 :root {
   --bg: #f6f8f8;
@@ -633,7 +627,7 @@ a, .nav-link, .navbar a { color: #004b78; }
 .nav-link.active { color: #111827; }
 
 * {
-  font-family: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
 body {
@@ -2598,7 +2592,7 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   base_brks <- all_int[seq(1, length(all_int), by = step)]
   bf_lbl <- function(x) {
     v <- 10^x
-    ifelse(v >= 1e6,  paste0("10^", x),
+    ifelse(v >= 1e6 | v < 1e-3, paste0("10<sup>", sub("-", "&minus;", x), "</sup>"),
     ifelse(v >= 1000, paste0(round(v / 1000), "k"),
     ifelse(v >= 1,    as.character(round(v)),
                       as.character(signif(v, 1)))))
@@ -2607,8 +2601,8 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
                else median(vals, na.rm = TRUE)
   med_bf    <- 10^med_log
   # Use med_log directly for ceiling/floor to avoid floating-point drift from 10^x -> log10(x)
-  med_label <- if      (med_log >= 4)   paste0("> 10^", floor(med_log))
-               else if (med_log <= -4)  paste0("< 10^", ceiling(med_log))
+  med_label <- if      (med_log >= 4)   paste0("&gt; 10<sup>", floor(med_log), "</sup>")
+               else if (med_log <= -4)  paste0("&lt; 10<sup>", sub("-", "&minus;", ceiling(med_log)), "</sup>")
                else                     formatC(med_bf, format = "fg", digits = 3)
   k_label     <- if (is.finite(log_thr)) as.character(round(10^log_thr)) else NA_character_
   log_thr_neg <- -log_thr
@@ -2647,9 +2641,12 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
     ggplot2::geom_boxplot(data = data.frame(x = -0.07, y = vv), ggplot2::aes(x = x, y = y, group = 1),
                           width = 0.09, fill = "white", color = line_col,
                           outlier.shape = NA, coef = 0, linewidth = 0.8) +
-    ggplot2::annotate("text", y = med_log, x = -0.19, label = med_label,
+    ggplot2::annotate("richtext", y = med_log, x = -0.19, label = paste0("<b>", med_label, "</b>"), fill = NA, label.color = NA, label.padding = grid::unit(0, "pt"),
                       size = 2.9, color = line_col, fontface = "bold", hjust = 0.5) +
-    ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi)) +
+    ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi), clip = "off") +
+    ggplot2::annotate("richtext", y = brks[brks >= y_lo - 0.04 * (y_hi - y_lo) & brks <= y_hi + 0.04 * (y_hi - y_lo)], x = -0.47,
+                      label = lbls[brks >= y_lo - 0.04 * (y_hi - y_lo) & brks <= y_hi + 0.04 * (y_hi - y_lo)],
+                      fill = NA, label.color = NA, label.padding = grid::unit(0, "pt"), size = 3.2, color = "#4d4d4d") +
     ggplot2::scale_y_continuous(name = "Bayes factor", breaks = brks, labels = lbls) +
     ggplot2::labs(x = NULL, title = html_title) +
     ggplot2::theme_minimal(base_size = 11.5) +
@@ -2658,7 +2655,8 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
                                                     margin = ggplot2::margin(b = 4)),
       axis.text.y        = ggplot2::element_blank(),
       axis.ticks.y       = ggplot2::element_blank(),
-      axis.title.x       = ggplot2::element_text(size = 10, color = "#334155"),
+      axis.text.x        = ggplot2::element_blank(),
+      axis.title.x       = ggplot2::element_text(margin = ggplot2::margin(t = 30), size = 10, color = "#334155"),
       panel.grid.major.x = ggplot2::element_line(color = "#e2e8f0", linewidth = 0.4),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor   = ggplot2::element_blank(),
@@ -3503,12 +3501,14 @@ server <- function(input, output, session) {
   # Name of the frequentist number: Conventional power while every theta is inside H_A,
   # otherwise a neutral description (flag_n: how many predictions decide the switch).
   # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
-  freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE) {
+  freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE, html = FALSE) {
     rule_any <- identical(input$conv_rule, "any")
     inside   <- !outside_ha(flag_n)
     if (n_pred <= 1) return(if (inside) "Power: test significant" else "Probability test significant")
     head <- if (inside) "Power: " else "Probability "
     what <- if (rule_any) "at least one of first " else "all of first "
+    if (html) return(paste0(head, if (rule_any) "at least one test significant" else "all tests significant",
+                            "<br><span style='font-weight:400;'>(predictions 1 to ", n_pred, ")</span>"))
     paste0(head, what, if (upto) n_pred else "k", " tests significant")
   }
   freq_full_name   <- function(n_pred, upto = FALSE) {
@@ -5647,7 +5647,7 @@ server <- function(input, output, session) {
               h1_boundary  = stored[[paste0("col_", c, "_h1_ref")]],
               offset       = h1_wiggle_val,
               power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
-              freq_label   = freq_metric_name(c, n_cols, upto = TRUE),
+              freq_label   = freq_metric_name(c, n_cols, upto = TRUE, html = TRUE),
               mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
               mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
               mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,

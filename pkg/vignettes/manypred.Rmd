@@ -96,14 +96,14 @@ k = 6) up to `.98` (N = 20, k = 30) and effectively 1 at N = 100.
 factor power and dashed for conventional power — the manuscript's Figures
 2 and 3.
 
-```{r figure-curves, fig.width = 7, fig.height = 4.5, eval = requireNamespace("ggplot2", quietly = TRUE)}
+```{r figure-curves, fig.width = 7, fig.height = 4.5, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
 g_curve <- power_grid(n = c(5, 10, 20, 100), k = 1:50)
 plot(g_curve)
 ```
 
 A heatmap of the same grid, another view the app offers:
 
-```{r figure-heatmap, fig.width = 7, fig.height = 3, eval = requireNamespace("ggplot2", quietly = TRUE)}
+```{r figure-heatmap, fig.width = 7, fig.height = 3, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
 plot(g_curve, type = "heatmap")
 ```
 
@@ -113,7 +113,7 @@ plot(g_curve, type = "heatmap")
 median), for the half-violin/box plots the app shows, e.g. Figure 4 at N = 40,
 k = 30 predictions in the two-group design:
 
-```{r figure-violin, fig.width = 6.5, fig.height = 2.6, eval = requireNamespace("ggplot2", quietly = TRUE)}
+```{r figure-violin, fig.width = 6.5, fig.height = 2.6, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
 d <- bf_distribution(n = 40, k = 30, design = "two_group", seed = 1)
 d
 plot(d, which = "ha_ubm")
