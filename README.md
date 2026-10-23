@@ -14,8 +14,8 @@ The apps operationalize this framework for one-sided hypotheses about binomial p
 
 Two variants are provided depending on study design:
 
-- **`app_one_binom.r`** — single proportion per prediction (one group: θ_A vs. H₀, e.g., "behavior occurs more often than chance")
-- **`app_two_binom.r`** — two proportions per prediction (treatment vs. control: θ_t and θ_c, e.g., "treatment group shows higher rate than control")
+- **`app_one_binom.r`** — one proportion per prediction, with one-sided hypotheses H₀: θ ≤ θ₀ and H_A: θ > θ₀ (one group, e.g., "behavior occurs more often than chance")
+- **`app_two_binom.r`** — two proportions per prediction, with one-sided hypotheses about the difference θ_t − θ_c (treatment vs. control, e.g., "treatment group shows higher rate than control")
 
 ## Features
 
