@@ -2527,7 +2527,7 @@ var ctx = overlay.getContext('2d');
     nav_panel(
       title = tagList(icon("list-check"), " Predictions and assumptions"),
       value = "hypotheses",
-      tab_header("Predictions and assumptions: Comparisons between two groups", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
+      tab_header("Predictions and assumptions: One-sided hypotheses about two groups", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
       div(class = "hyp-tab-shell",
         div(class = "hyp-table-box",
           uiOutput("hypotheses_tab_ui")
@@ -2594,7 +2594,7 @@ var ctx = overlay.getContext('2d');
     nav_panel(
       title = tagList(icon("microscope"), " Data analysis"),
       value = "data_analysis",
-      tab_header("Data analysis: Comparisons between two groups", "Enter the observed data to compute the Bayes factors for each prediction."),
+      tab_header("Data analysis: One-sided hypotheses about two groups", "Enter the observed data to compute the Bayes factors for each prediction."),
       div(
         class = "de-shell",
         div(
@@ -3275,7 +3275,7 @@ server <- function(input, output, session) {
   output$nf_header <- renderUI({
     k <- max(1L, safe_num(as.integer(n_cols_d()), 1L))
     tab_header(
-      paste0(if (outside_ha(k)) "Sample size for support" else "Sample size for power", ": Comparisons between two groups"),
+      paste0(if (outside_ha(k)) "Sample size for support" else "Sample size for power", ": One-sided hypotheses about two groups"),
       "Finds the number of participants per prediction at which the chosen probability reaches the target. Press Compute results to search.")
   })
 
@@ -3841,7 +3841,7 @@ server <- function(input, output, session) {
       class = "dashboard-shell",
       div(
         class = "dashboard-header",
-        div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": Comparisons between two groups")),
+        div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": One-sided hypotheses about two groups")),
         div(class = "dashboard-subtitle", "Results involve several numerical approximations: quadrature for BF integrals, pruning of negligible-probability outcomes, and a convolution grid for joint distributions (all configurable under Advanced). The power of the conventional significance test is computed with a normal approximation. Press Compute results to update.")
       )
     )
