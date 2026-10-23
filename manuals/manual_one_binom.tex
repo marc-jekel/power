@@ -64,10 +64,10 @@ The table has one row per prediction. For each prediction, $H_A$ states $\theta 
 
 Each scenario row shows the total number of participants and has its own $N$ input and a \textit{Show plot} button for its power curve. The row shows one card for each $k' = 1, \ldots, k$ with the joint result for predictions 1 to $k'$. Each card repeats the assumed values and the hypotheses and shows:
 \begin{itemize}
-  \item Bayes factor power (labelled ``Probability BF($jH_A$ vs UBM) $> \tau$'') and conventional power (for example ``Power: all of first $k'$ tests significant'').
+  \item Bayes factor power (labelled ``Probability BF($jH_A$ vs UBM) $> \tau$'') and conventional power (for example ``Power: all tests significant''). A second line on both names the predictions the number refers to: ``(predictions 1 to $k'$)''.
   \item The mean and median of the three Bayes factors.
   \item From the second card on, the collapsible table ``This prediction alone (not joint)'' gives the Bayes factors of prediction $k'$ by itself, whereas the other tables on the card combine predictions 1 to $k'$. It shows whether this one prediction supports its own hypothesis. Opening the table on one card opens it on all cards.
-  \item The buttons \textit{Show outcome distribution} (a sortable list of all outcomes with probabilities and Bayes factors) and \textit{Show BF boxplot}, which shows the distribution of the three Bayes factors across simulated data sets (half violin with box and median; the printed median and percentages are exact) and offers \textit{Save plot}.
+  \item The buttons \textit{Show outcome distribution} (a sortable list of all outcomes with probabilities and Bayes factors) and \textit{Show BF boxplot}, which shows the distribution of the three Bayes factors across simulated data sets (half violin with box and median; the printed median and percentages are exact; very large and very small Bayes factors appear on the axis as powers of ten) and offers \textit{Save plot}.
 \end{itemize}
 
 \subsection*{Support Instead of Power}
