@@ -46,12 +46,23 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   clean_base <- base_brks[!sapply(base_brks, too_close)]
   brks <- sort(c(clean_base, extra_brks))
   lbls <- ifelse(brks %in% extra_brks, extra_lbls[match(brks, extra_brks)], bf_lbl(brks))
+  # Half violin (upper side only) with the box underneath it. Density as in ggplot2::geom_violin
+  # (trim = FALSE, scale = "width"), drawn by hand because ggplot2 has no half-violin geom.
+  vv   <- vals[is.finite(vals)]
+  half <- ggplot2::geom_blank()
+  if (length(unique(vv)) > 1L) {
+    bw   <- stats::bw.nrd0(vv)
+    dn   <- stats::density(vv, bw = bw, n = 512, from = min(vv) - 3 * bw, to = max(vv) + 3 * bw)
+    poly <- data.frame(x = c(0.30 * dn$y / max(dn$y), rep(0, length(dn$y))), y = c(dn$x, rev(dn$x)))
+    half <- ggplot2::geom_polygon(data = poly, ggplot2::aes(x = x, y = y), inherit.aes = FALSE,
+                                  fill = fill_col, color = line_col, alpha = 0.55)
+  }
   p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y)) +
-    ggplot2::geom_violin(width = 0.5, fill = fill_col, color = line_col,
-                         alpha = 0.55, trim = FALSE, scale = "width") +
-    ggplot2::geom_boxplot(width = 0.09, fill = "white", color = line_col,
+    half +
+    ggplot2::geom_boxplot(data = data.frame(x = -0.07, y = vv), ggplot2::aes(x = x, y = y, group = 1),
+                          width = 0.09, fill = "white", color = line_col,
                           outlier.shape = NA, coef = 0, linewidth = 0.8) +
-    ggplot2::annotate("text", y = med_log, x = -0.10, label = med_label,
+    ggplot2::annotate("text", y = med_log, x = -0.19, label = med_label,
                       size = 2.9, color = line_col, fontface = "bold", hjust = 0.5) +
     ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi)) +
     ggplot2::scale_y_continuous(name = "Bayes factor", breaks = brks, labels = lbls) +
