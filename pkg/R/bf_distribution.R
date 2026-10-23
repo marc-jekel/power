@@ -132,4 +132,7 @@ need_ggplot2 <- function() {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop("Plotting needs the ggplot2 package: install.packages(\"ggplot2\").", call. = FALSE)
   }
+  if (!requireNamespace("ggtext", quietly = TRUE)) {
+    stop("Plotting needs the ggtext package: install.packages(\"ggtext\").", call. = FALSE)
+  }
 }

@@ -71,7 +71,7 @@ find_n(target = 0.95, k = 30)
 # Bayes factors for observed data (component and joint).
 analyze_counts(x = c(13, 11, 12, 10, 14), n = 17)
 
-# Plots and a LaTeX table (needs the ggplot2 package for the plots).
+# Plots and a LaTeX table (needs the ggplot2 and ggtext packages for the plots).
 g <- power_grid(n = c(5, 10, 20, 100), k = 1:30)
 plot(g)                      # power curves
 plot(g, type = "heatmap")    # heatmap
