@@ -531,7 +531,7 @@ make_card <- function(id_prefix, title,
       class = "card-button-row",
       actionButton(
         inputId = paste0(id_prefix, "_show_hist"),
-        label = tagList(icon("chart-column"), " Show BF boxplot"),
+        label = tagList(icon("chart-column"), " Show BF distribution"),
         class = "btn btn-outline-secondary btn-sm card-btn"
       ),
       actionButton(
