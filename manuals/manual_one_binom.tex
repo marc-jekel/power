@@ -56,7 +56,7 @@ At the bottom, the sidebar shows the version, a feedback link, and a link to the
 
 \subsection*{Predictions and Assumptions Tab}
 
-The table has one row per prediction. For each prediction, $H_A$ states $\theta \geq \theta_{0,i}$ (or $\leq$), and $H_0$ is the complement. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{threshold} $\theta_{0,i}$; the table then shows $H_A$ and $H_0$. The column \textit{Assumed $\theta_A$} holds the true proportion you assume, the effect you expect. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ cannot be reached, however large $N$ is. As a convenience, \textit{Set all} in the sidebar copies one assumed value, the direction, and the threshold to all predictions at once; you can still edit single rows afterwards. The sidebar field \textit{Minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that $H_A$ and $H_0$ share no boundary point.
+The table has one row per prediction. For each prediction, $H_A$ states $\theta > \theta_{0,i}$ (or $<$), and $H_0$ is the complement. Choose the \textit{direction} ($\geq$ or $\leq$) and the \textit{threshold} $\theta_{0,i}$; the table then shows $H_A$ and $H_0$. The column \textit{Assumed $\theta_A$} holds the true proportion you assume, the effect you expect. The header shows the \textit{maximum possible Bayes factor} for the joint result and for each prediction. Bayes factors never exceed this maximum, so a larger $\tau$ cannot be reached, however large $N$ is. As a convenience, \textit{Set all} in the sidebar copies one assumed value, the direction, and the threshold to all predictions at once; you can still edit single rows afterwards. The sidebar field \textit{Minimum separation} $\varepsilon$ (default $10^{-10}$) shifts the boundary of $H_A$ inward by $\varepsilon$, so that the table shows $H_A$ as $\theta \geq \theta_{0,i} + \varepsilon$ and the two hypotheses share no boundary point.
 
 \subsection*{Power (Given Sample Size) Tab}
 
@@ -125,7 +125,7 @@ $jH_0$ & Joint null hypothesis: all $k$ null hypotheses hold \\
 
 \section*{Example: Reproducing a Table and a Figure of the Article}
 
-This example reproduces the table ``Bayes Factor Power to Support $jH_A$ (over UBM) with Multiple Joint Predictions'' and the figure ``Power and Bayes Factor Power ($\tau = 10$) for Multiple Joint Predictions''. Both use $H_0\colon \theta \leq .5$, $H_A\colon \theta \geq .5$, and the assumed value $\theta_A = .6$ for every prediction. These are the defaults of the app, as is $\tau = 10$.
+This example reproduces the table ``Bayes Factor Power to Support $jH_A$ (over UBM) with Multiple Joint Predictions'' and the figure ``Power and Bayes Factor Power ($\tau = 10$) for Multiple Joint Predictions''. Both use $H_0\colon \theta \leq .5$, $H_A\colon \theta > .5$, and the assumed value $\theta_A = .6$ for every prediction. These are the defaults of the app, as is $\tau = 10$.
 \begin{enumerate}
   \item Open the app and enter $k = 30$ under Number of predictions.
   \item Open the Power tab and set \textit{scenarios} to 4.
