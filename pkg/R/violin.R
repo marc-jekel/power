@@ -50,7 +50,7 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
     ggplot2::geom_violin(width = 0.5, fill = fill_col, color = line_col,
                          alpha = 0.55, trim = FALSE, scale = "width") +
     ggplot2::geom_boxplot(width = 0.09, fill = "white", color = line_col,
-                          outlier.shape = NA, linewidth = 0.8) +
+                          outlier.shape = NA, coef = 0, linewidth = 0.8) +
     ggplot2::annotate("text", y = med_log, x = -0.10, label = med_label,
                       size = 2.9, color = line_col, fontface = "bold", hjust = 0.5) +
     ggplot2::coord_flip(xlim = c(-0.35, 0.35), ylim = c(y_lo, y_hi)) +
