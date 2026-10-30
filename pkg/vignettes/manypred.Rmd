@@ -107,6 +107,28 @@ A heatmap of the same grid, another view the app offers:
 plot(g_curve, type = "heatmap")
 ```
 
+### Disjunction with Bonferroni correction
+
+By default the conventional power is that of a *conjunction*: a result counts
+only if **all** $k$ tests are significant (`rule = "all"`). The app also offers
+the *disjunction*, in which **at least one** test must be significant
+(`rule = "any"`), and a Bonferroni correction that tests every prediction at
+level $\alpha/k$ (see Rubin, 2021, for when each is appropriate).
+
+```{r disjunction-table}
+power_grid(n = 20, k = c(1, 5, 10, 30), rule = "any", bonferroni = TRUE, bf = FALSE)
+```
+
+Because the exact test only reaches certain levels, the power of the Bonferroni
+disjunction is not monotone in $k$: whenever $\alpha/k$ forces one more success
+to be required, the power of a single test drops, and the curve with it.
+
+```{r figure-disjunction, fig.width = 7, fig.height = 4, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
+g_any <- power_grid(n = c(5, 10, 20, 100), k = 1:50, rule = "any",
+                    bonferroni = TRUE, bf = FALSE)
+plot(g_any, metric = "power")
+```
+
 ### Distribution of the Bayes factor at one sample size
 
 `bf_distribution()` gives the full sampling distribution (not just its
@@ -204,6 +226,19 @@ The joint row's `bf_ha` (about 19,536) is $BF(jH_A \text{ vs } UBM)$, comfortabl
 past the $\tau = 10$ threshold the sample size was chosen for. Dividing by the
 joint `bf_h0` gives $BF(jH_A \text{ vs } jH_0) \approx 1.8 \times 10^{27}$.
 
+`plot()` shows how this evidence accumulates: the upper panel the Bayes factor of
+each prediction on its own, the lower panel the running product, that is the joint
+Bayes factor of predictions 1 to $i$. The last point is the joint Bayes factor.
+
+```{r figure-accumulation, fig.width = 7, fig.height = 4.6, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
+plot(analyze_counts(study_x, n = 17))
+```
+
+Most predictions contribute a Bayes factor between about 1 and 2 (the maximum
+possible per prediction is 2 here), so the product grows steadily. The weaker
+predictions (21 and 22 slightly, 28 and 29 clearly below 1) bend the curve down,
+but the product stays far above the threshold of 10.
+
 What would happen if a single prediction had gone badly: prediction 29 with
 0 successes instead of 5?
 
@@ -217,6 +252,14 @@ g_bad[g_bad$prediction %in% c("29", "joint"), ]
 One catastrophically bad prediction (component BF about $7.6 \times 10^{-6}$)
 drags the joint Bayes factor from about 19,536 down to about 1.5 — evidence
 that amounts to almost nothing.
+
+```{r figure-accumulation-bad, fig.width = 7, fig.height = 4.6, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE)}
+plot(g_bad)
+```
+
+The lower panel makes the asymmetry visible: the product climbs for 27
+predictions to well above $10^5$, and the weak predictions 28 and 29, the latter
+now with 0 successes, bring it back to about 1.5.
 
 ## Reporting a table
 

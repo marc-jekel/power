@@ -69,7 +69,12 @@ power_grid(n = c(20, 40), k = c(6, 15, 30), design = "two_group")
 find_n(target = 0.95, k = 30)
 
 # Bayes factors for observed data (component and joint).
-analyze_counts(x = c(13, 11, 12, 10, 14), n = 17)
+a <- analyze_counts(x = c(13, 11, 12, 10, 14), n = 17)
+a
+plot(a)                      # how the evidence accumulates (needs ggplot2, ggtext)
+
+# Conventional power for the disjunction with Bonferroni correction.
+power_grid(n = 20, k = c(1, 5, 10), rule = "any", bonferroni = TRUE, bf = FALSE)
 
 # Plots and a LaTeX table (needs the ggplot2 and ggtext packages for the plots).
 g <- power_grid(n = c(5, 10, 20, 100), k = 1:30)
@@ -101,11 +106,14 @@ reproduce them.
   numbers of joint predictions (`power_grid()`)
 - Minimum required sample size for a target power, conventional or Bayes
   factor (`find_n()`)
-- Component and joint Bayes factors for observed data (`analyze_counts()`)
+- Component and joint Bayes factors for observed data (`analyze_counts()`),
+  with a plot of how the evidence accumulates across predictions
+- Conventional power as conjunction or disjunction, with or without Bonferroni
+  correction (`power_grid(rule = , bonferroni = )`)
 - Exact distribution of the joint Bayes factor at one sample size
   (`bf_distribution()`)
-- Power curves, heatmaps, violin/box plots of Bayes factor distributions
-  (`plot()` methods)
+- Power curves, heatmaps, violin/box plots of Bayes factor distributions, and
+  the accumulation of evidence (`plot()` methods)
 - LaTeX (`booktabs`) table export (`latex_table()`)
 
 ## Citation
