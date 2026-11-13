@@ -543,6 +543,91 @@ make_card <- function(id_prefix, title,
   )
 }
 
+share_css <- r"---(
+.pw-qr-overlay { position: fixed; inset: 0; z-index: 10500; display: flex; align-items: center; justify-content: center; background: rgba(15, 20, 35, .55); }
+.pw-qr-card { background: #fff; color: #1f2430; border-radius: 14px; padding: 22px 24px 18px; box-shadow: 0 18px 60px rgba(0,0,0,.35); display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 92vw; }
+.pw-qr-svg svg { width: min(70vmin, 420px); height: auto; display: block; }
+.pw-qr-note { font-size: 12px; color: #475569; text-align: center; max-width: 360px; }
+.pw-qr-link { font-size: 12px; color: #1a5fb4; word-break: break-all; max-width: 380px; text-align: center; }
+.pw-qr-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pw-qr-btns button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f1f5f9; color: #1f2430; cursor: pointer; }
+.pw-qr-btns button:hover { background: #e2e8f0; }
+.pw-toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 10600; padding: 8px 16px; border-radius: 8px; background: #0f1f1c; color: #fff; font-size: 13px; transition: opacity .4s; }
+.pw-toast.pw-toast-out { opacity: 0; }
+.pw-share-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+)---"
+
+share_js <- r"---(
+(function() {
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.className = 'pw-toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() { t.classList.add('pw-toast-out'); }, 2200);
+    setTimeout(function() { t.remove(); }, 2700);
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function(res, rej) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove(); ok ? res() : rej();
+    });
+  }
+  function closeQr() { var q = document.getElementById('pw-qr-overlay'); if (q) q.remove(); }
+  // QR code of the share link in the middle of the screen
+  Shiny.addCustomMessageHandler('pw_qr', function(m) {
+    closeQr();
+    var o = document.createElement('div'); o.id = 'pw-qr-overlay'; o.className = 'pw-qr-overlay';
+    var card = document.createElement('div'); card.className = 'pw-qr-card'; card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'Share link and QR code');
+    if (m.svg) { var sv = document.createElement('div'); sv.className = 'pw-qr-svg'; sv.innerHTML = m.svg; card.appendChild(sv); }
+    var nt = document.createElement('div'); nt.className = 'pw-qr-note';
+    nt.textContent = m.svg ? 'Opens this app with all your input (settings, predictions, sample sizes). Results are computed again when the link is opened.'
+                           : 'This input is too large for a QR code. Use the link instead.';
+    card.appendChild(nt);
+    var lk = document.createElement('div'); lk.className = 'pw-qr-link'; lk.textContent = m.url.length > 140 ? m.url.slice(0, 120) + ' ...' : m.url; card.appendChild(lk);
+    var bt = document.createElement('div'); bt.className = 'pw-qr-btns';
+    var items = [['copy', 'Copy link']]; if (m.svg) items.push(['png', 'Download PNG']); items.push(['close', 'Close']);
+    items.forEach(function(x) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-k', x[0]); b.textContent = x[1]; bt.appendChild(b); });
+    card.appendChild(bt); o.appendChild(card);
+    o.addEventListener('click', function(e) {
+      var t = e.target, k = t.getAttribute ? t.getAttribute('data-k') : null;
+      if (k === 'copy') { copyText(m.url).then(function() { toast('Link copied to the clipboard'); }).catch(function() { window.prompt('Copy this link:', m.url); }); }
+      else if (k === 'png') { var a = document.getElementById('qr_png'); if (a) a.click(); }
+      else if (k === 'close' || t === o) closeQr();
+    });
+    document.body.appendChild(o);
+  });
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeQr(); });
+  // opening a link with #s=... restores that input once the app is up
+  function banner(on) {
+    var old = document.getElementById('pw-share-loading'); if (old) old.remove();
+    if (!on) return;
+    var d = document.createElement('div'); d.id = 'pw-share-loading'; d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:100000; padding:8px 16px; border-radius:10px; background:#0b5c55; color:#fff; font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,.25);';
+    d.textContent = 'Loading the shared input ...';
+    document.body.appendChild(d);
+    setTimeout(function() { banner(false); }, 60000);
+  }
+  Shiny.addCustomMessageHandler('pw_share_done', function(msg) { banner(false); });
+  window.addEventListener('hashchange', function() { if (/^#s=[A-Za-z0-9_-]+$/.test(location.hash || '')) location.reload(); });
+  $(document).one('shiny:connected', function() {
+    var m = /^#s=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
+    if (!m) return;
+    banner(true);
+    $(document).one('shiny:idle', function() {
+      setTimeout(function() {
+        Shiny.setInputValue('share_payload', m[1], { priority: 'event' });
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      }, 300);
+    });
+  });
+})();
+)---"
+
 ui <- page_sidebar(
   title = NULL,
   
@@ -671,6 +756,8 @@ ui <- page_sidebar(
     div(class = "sidebar-section-title", "Session"),
     div(class = "session-btn-group",
       downloadButton("save_session", "Save", class = "btn-session-save"),
+      actionButton("share_open", tagList(icon("share-nodes"), " Share link / QR code"), class = "btn-session-save"),
+      tags$span(class = "pw-share-hidden", downloadLink("qr_png", "")),
       div(class = "session-restore-wrap",
         fileInput("restore_session", NULL, accept = ".rds", width = "100%",
                   buttonLabel = tagList(icon("upload"), " Restore"),
@@ -688,6 +775,8 @@ ui <- page_sidebar(
   useShinyjs(),
   
   tags$head(
+    tags$style(HTML(share_css)),
+    tags$script(HTML(share_js)),
     tags$style(HTML("
 :root {
   --bg: #f6f8f8;
@@ -6306,7 +6395,16 @@ server <- function(input, output, session) {
         set_all_h1_relation = input$set_all_h1_relation,
         set_all_h1_ref      = input$set_all_h1_ref,
         nf_target           = input$nf_target,
-        nf_max_n            = input$nf_max_n
+        nf_max_n            = input$nf_max_n,
+        main_tabs           = input$main_tabs,
+        vi_k                = input$vi_k,
+        vi_theta_c          = input$vi_theta_c,
+        vi_theta_a          = input$vi_theta_a,
+        vi_delta0           = input$vi_delta0,
+        vi_m                = input$vi_m,
+        vi_diff_v           = input$vi_diff_v,
+        vi_n                = input$vi_n,
+        vi_show             = input$vi_show
       ),
       stored = snap
     )
@@ -6328,10 +6426,7 @@ server <- function(input, output, session) {
     }
   )
 
-  observeEvent(input$restore_session, {
-    req(input$restore_session)
-    state <- tryCatch(readRDS(input$restore_session$datapath), error = function(e) NULL)
-    if (is.null(state) || !identical(state$app_id, "two_binom")) return()
+  restore_state <- function(state) {
     inp <- state$inputs
 
     # 1. Write stored values under sync_lock so cell sync observers don't fire
@@ -6385,6 +6480,101 @@ server <- function(input, output, session) {
     invalidate_results()
     results_display_version(isolate(results_display_version()) + 1L)
 
+    # violated-predictions page and the active tab
+    if (!is.null(inp$vi_k)) updateNumericInput(session, "vi_k", value = inp$vi_k)
+    if (!is.null(inp$vi_theta_c)) updateNumericInput(session, "vi_theta_c", value = inp$vi_theta_c)
+    if (!is.null(inp$vi_theta_a)) updateNumericInput(session, "vi_theta_a", value = inp$vi_theta_a)
+    if (!is.null(inp$vi_delta0)) updateNumericInput(session, "vi_delta0", value = inp$vi_delta0)
+    if (!is.null(inp$vi_m)) updateTextInput(session, "vi_m", value = as.character(inp$vi_m))
+    if (!is.null(inp$vi_diff_v)) updateTextInput(session, "vi_diff_v", value = as.character(inp$vi_diff_v))
+    if (!is.null(inp$vi_n)) updateTextInput(session, "vi_n", value = as.character(inp$vi_n))
+    if (!is.null(inp$vi_show)) updateRadioButtons(session, "vi_show", selected = inp$vi_show)
+    if (!is.null(inp$main_tabs) && inp$main_tabs %in% share_tab_ids) bslib::nav_select("main_tabs", inp$main_tabs, session = session)
+    if (identical(inp$main_tabs, "violations")) shinyjs::delay(2500, shinyjs::click("vi_run"))
+  }
+
+  observeEvent(input$restore_session, {
+    req(input$restore_session)
+    state <- tryCatch(readRDS(input$restore_session$datapath), error = function(e) NULL)
+    if (is.null(state) || !identical(state$app_id, "two_binom")) return()
+    restore_state(state)
+  })
+
+  # ── Share link + QR code ────────────────────────────────────────────
+  # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
+  share_input_ids <- c("n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "w_tol_exp", "conv_h", "quad_G", "de_sort_by", "de_sort_dir", "de_nc_global", "de_nt_global", "set_all_p_ctrl", "set_all_p_exp", "set_all_h1_relation", "set_all_h1_ref", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_show", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_show", "main_tabs")
+  share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
+  share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
+  share_url <- function() {
+    st <- tryCatch(readRDS(snapshot_path), error = function(e) NULL)
+    if (is.null(st)) return(NULL)
+    js <- jsonlite::toJSON(st, auto_unbox = TRUE, null = "null", na = "null", digits = NA)
+    raw <- memCompress(charToRaw(as.character(js)), type = "gzip")
+    tok <- chartr("+/", "-_", gsub("=+$", "", gsub("\\s", "", jsonlite::base64_enc(raw))))
+    cd <- session$clientData; host <- share_or(cd$url_hostname, "")
+    base <- if (host %in% c("", "localhost", "127.0.0.1")) "https://power-two-binom.decision-research.de/" else
+      paste0(cd$url_protocol, "//", host, if (nzchar(share_or(cd$url_port, ""))) paste0(":", cd$url_port), cd$url_pathname)
+    paste0(base, "#s=", tok)
+  }
+  share_qr_matrix <- function(url) {
+    if (is.null(url) || !nzchar(url) || nchar(url) >= 2300 || !requireNamespace("qrcode", quietly = TRUE)) return(NULL)
+    for (e in c("Q", "M", "L")) {
+      m <- tryCatch(as.matrix(qrcode::qr_code(url, ecl = e)), error = function(err) NULL)
+      if (!is.null(m)) return(m)
+    }
+    NULL
+  }
+  observeEvent(input$share_open, {
+    url <- tryCatch(share_url(), error = function(e) NULL)
+    if (is.null(url)) { showNotification("The share link could not be created.", type = "error"); return() }
+    qr <- share_qr_matrix(url)
+    svg <- NULL
+    if (!is.null(qr)) {
+      n <- nrow(qr); q <- 4; cells <- character()
+      for (i in seq_len(n)) { r <- which(qr[i, ]); if (length(r)) cells <- c(cells, sprintf("M%d %dh1v1h-1z", r - 1 + q, i - 1 + q)) }
+      svg <- sprintf('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="100%%" height="100%%" fill="#fff"/><path fill="#000" d="%s"/></svg>',
+                     n + 2L * q, n + 2L * q, paste(cells, collapse = ""))
+    }
+    session$sendCustomMessage("pw_qr", list(svg = svg, url = url))
+  })
+  output$qr_png <- downloadHandler(
+    filename = function() paste0("power-two-input-qr-", Sys.Date(), ".png"),
+    content = function(file) {
+      qr <- share_qr_matrix(isolate(share_url())); req(!is.null(qr))
+      n <- nrow(qr); pad <- 4L; big <- matrix("white", n + 2L * pad, n + 2L * pad)
+      big[pad + seq_len(n), pad + seq_len(n)] <- ifelse(qr, "black", "white")
+      grDevices::png(file, width = 1200, height = 1200, res = 300)
+      graphics::par(mai = c(0, 0, 0, 0)); graphics::plot.new(); graphics::plot.window(c(0, 1), c(0, 1), xaxs = "i", yaxs = "i")
+      graphics::rasterImage(as.raster(big), 0, 0, 1, 1, interpolate = FALSE)
+      grDevices::dev.off()
+    }, contentType = "image/png")
+  outputOptions(output, "qr_png", suspendWhenHidden = FALSE)
+
+  # keep only what a share link may set: known input ids and plain table cells (no code, no objects)
+  share_sanitize <- function(x) {
+    if (!is.list(x) || !identical(x$app_id, "two_binom")) return(NULL)
+    scalar <- function(v) is.atomic(v) && length(v) == 1L && !is.na(v) && (!is.character(v) || nchar(v) <= 40)
+    inp <- x$inputs[names(x$inputs) %in% share_input_ids]
+    inp <- inp[vapply(inp, scalar, logical(1))]
+    st <- x$stored
+    st <- st[grepl("^(col_[0-9]+_[a-z0-9_]+|de_[a-z]+_[0-9]+|N_[0-9]+)$", names(st))]
+    st <- st[vapply(st, scalar, logical(1))]
+    list(app_id = "two_binom", version = "1", inputs = inp, stored = st)
+  }
+  observeEvent(input$share_payload, {
+    tok <- as.character(input$share_payload)
+    bad <- function() { showNotification("This share link is not valid (or was cut off).", type = "error", duration = 10); session$sendCustomMessage("pw_share_done", list()) }
+    if (length(tok) != 1L || is.na(tok) || nchar(tok) > 20000 || !grepl("^[A-Za-z0-9_-]+$", tok)) { bad(); return() }
+    tok <- chartr("-_", "+/", tok)
+    tok <- paste0(tok, strrep("=", (4 - nchar(tok) %% 4) %% 4))
+    state <- tryCatch({
+      txt <- rawToChar(memDecompress(jsonlite::base64_dec(tok), type = "gzip"))
+      if (nchar(txt, type = "bytes") > 2e5) stop("too large")
+      share_sanitize(jsonlite::fromJSON(txt, simplifyVector = TRUE))
+    }, error = function(e) NULL)
+    if (is.null(state)) { bad(); return() }
+    restore_state(state)
+    session$sendCustomMessage("pw_share_done", list())
   })
 
   # ── Violated predictions ─────────────────────────────────────────────
