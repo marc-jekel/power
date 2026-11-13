@@ -114,12 +114,13 @@ violated_predictions <- function(n, k, m, theta_v,
     expand.grid(m = mi, theta_v = tv, n = sort(unique(as.integer(n))), KEEP.OUT.ATTRS = FALSE)
   }))
   rows <- vector("list", nrow(grid)); dens <- vector("list", nrow(grid))
+  cache <- new.env(parent = emptyenv())       # outcomes per (n, true parameter) are shared by all scenarios
   for (i in seq_len(nrow(grid))) {
     g <- grid[i, ]
     sc <- viol_scenario(design, n = g$n, k = as.integer(k), m = g$m, theta_v = g$theta_v,
                         theta = theta, theta0 = theta0, theta_ctrl = theta_ctrl, theta_exp = theta_exp,
                         cutoff = cutoff, alpha = alpha, bonferroni = bonferroni, rule = rule,
-                        tau = tau, epsilon = epsilon, h = h, w_tol = w_tol, quad_g = quad_g)
+                        tau = tau, epsilon = epsilon, h = h, w_tol = w_tol, quad_g = quad_g, cache = cache)
     rows[[i]] <- data.frame(m = g$m, theta_v = g$theta_v, n = g$n,
                             median_log10 = sc$median_log10, q25 = sc$q25, q75 = sc$q75,
                             p_bf = sc$p_bf, p_test = sc$p_test, agree = sc$agree,
@@ -202,7 +203,7 @@ viol_quantile <- function(d, p) {
 }
 
 # Density of log10 BF for the plot (from the exact distribution), scaled to a maximum of 1.
-viol_density <- function(d, n = 256) {
+viol_density <- function(d, n = 120) {
   v <- conv_values(d) / log(10); p <- d$pmf / sum(d$pmf)
   keep <- p > 1e-14; v <- v[keep]; p <- p[keep] / sum(p[keep])
   mu <- sum(p * v); s <- sqrt(sum(p * (v - mu)^2))
@@ -246,8 +247,15 @@ viol_atoms_two <- function(n, p_ctrl, p_exp, h1, delta, a_eff, w_tol, G) {
 }
 
 # One scenario (k predictions, m violated): distribution of BF(jH_A vs UBM) and the 2 x 2 table of decisions.
+# Per-prediction outcomes depend only on n and the true parameters, not on m: computed once per grid and reused.
+viol_cached <- function(cache, key, fn) {
+  if (is.null(cache)) return(fn())
+  if (is.null(cache[[key]])) assign(key, fn(), envir = cache)
+  get(key, envir = cache)
+}
+
 viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, theta_exp, cutoff,
-                          alpha, bonferroni, rule, tau, epsilon, h, w_tol, quad_g) {
+                          alpha, bonferroni, rule, tau, epsilon, h, w_tol, quad_g, cache = NULL) {
   a_eff <- if (bonferroni) alpha / k else alpha
   counts <- c(k - m, m)
   cls <- list()
@@ -255,8 +263,9 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
     at <- if (design == "one_group") {
       viol_atoms_one(n, if (j == 1L) theta else theta_v, theta0, clamp01(theta0 + epsilon), a_eff)
     } else {
-      viol_atoms_two(n, theta_ctrl, if (j == 1L) theta_exp else theta_ctrl + theta_v,
-                     clamp11(cutoff + epsilon), cutoff, a_eff, w_tol, quad_g)
+      p_exp <- if (j == 1L) theta_exp else theta_ctrl + theta_v
+      viol_cached(cache, sprintf("%d|%.15g|%.15g|%.15g|%.15g|%.15g|%g|%s", n, theta_ctrl, p_exp, cutoff, epsilon, a_eff, w_tol, format(quad_g)),
+                  function() viol_atoms_two(n, theta_ctrl, p_exp, clamp11(cutoff + epsilon), cutoff, a_eff, w_tol, quad_g))
     }
     ok <- is.finite(at$value)
     cls[[length(cls) + 1L]] <- list(value = at$value[ok], w = at$w[ok], sig = at$sig[ok], count = counts[j])
@@ -303,13 +312,6 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #' @param show What the right panel shows: `"agree"` (default; the test and the
 #'   Bayes factor decide the same), `"disagree"` (they decide differently) or
 #'   `"bf_only"` (the Bayes factor supports `jH_A`, the test does not).
-#' @param axis `"compressed"` (default) or `"full"`. The compressed horizontal axis
-#'   gives large absolute values of `log10 BF` little room, so that the region around
-#'   `BF = 1` stays readable; the marks always show the actual Bayes factors. `"full"`
-#'   is the plain log10 scale.
-#' @param layout `"blocks"` (default): one block per number of violated predictions `m`
-#'   (colour = sample size); `"one"`: all `m` in a single plot (colour = `m`, the sample sizes
-#'   are the rows).
 #' @param x_scale `"same"` (default): all blocks share one horizontal axis, so that they
 #'   are comparable; `"separate"`: every block (number of violated predictions) gets its
 #'   own axis range, which uses the space better when the blocks differ a lot.
@@ -323,40 +325,39 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #' }
 #' @export
 plot.manypred_violations <- function(x, show = c("agree", "disagree", "bf_only"),
-                                     axis = c("compressed", "full"), x_scale = c("same", "separate"),
+                                     x_scale = c("same", "separate"),
                                      layout = c("blocks", "one"), ...) {
   need_ggplot2()
   if (!requireNamespace("patchwork", quietly = TRUE)) {
     stop("This plot needs the patchwork package: install.packages(\"patchwork\").", call. = FALSE)
   }
   show <- match.arg(show)
-  axis <- match.arg(axis)
   x_scale <- match.arg(x_scale)
   layout <- match.arg(layout)
   s <- attr(x, "settings"); dens <- attr(x, "dens")
   rows <- as.data.frame(x); rows$id <- seq_len(nrow(rows))
   y_lab <- if (s$design == "one_group") {
-    expression("True" ~ theta ~ "of the violated predictions")
+    expression(paste("True ", theta, " of the violated predictions"))
   } else {
-    expression("True difference" ~ (theta[t] - theta[c]) ~ "of the violated predictions")
+    expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions"))
   }
-  viol_plot_core(rows, dens, show, s$tau, s$k, axis, x_scale, layout, y_lab)$plot
+  viol_plot_core(rows, dens, show, s$tau, s$k, x_scale, layout, y_lab)$plot
 }
 
 # Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
 # "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
 # right: agreement / disagreement of the Bayes factor and the frequentist test.
-viol_plot_core <- function(rows, dens, show, tau, k, axis, x_scale, layout, y_lab) {
+viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
   ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
   one <- identical(layout, "one") && length(ms_all) > 1L
   m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
   pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
     stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
   # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
-  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
+  tx <- function(v) sign(v) * abs(v)^0.4
   xinfo <- function(dl) {         # range and marks of the horizontal axis for a list of densities
     r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
-    list(xr = r + c(-0.04, 0.04) * diff(r), xb = if (identical(axis, "full")) viol_axis_breaks(r_raw) else viol_x_breaks(r_raw, tx))
+    list(xr = r + c(-0.04, 0.04) * diff(r), xb = viol_x_breaks(r_raw, tx))
   }
   xall <- xinfo(dens)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")

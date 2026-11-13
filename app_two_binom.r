@@ -561,6 +561,8 @@ share_css <- r"---(
 .vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
 .vi-actions .shiny-input-container { margin-bottom: 0; }
 .vi-actions .form-group { margin-bottom: 0; }
+.vi-display .form-group { margin-bottom: 4px; }
+.vi-display label.control-label { min-height: 0; }
 .vi-options { display: flex; flex-wrap: wrap; gap: 2px 26px; margin: 0 0 10px; }
 .vi-opt { display: flex; align-items: center; gap: 8px; }
 .vi-opt .form-group, .vi-opt .shiny-input-container { margin-bottom: 0; }
@@ -2719,19 +2721,10 @@ var ctx = overlay.getContext('2d');
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
         ),
-        div(class = "vi-options",
-          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Layout"),
-            radioButtons("vi_layout", NULL,
-              choiceNames = list(tags$span("One block per m", style = "font-size:12.5px;"), tags$span("All in one plot (colour = m)", style = "font-size:12.5px;")),
-              choiceValues = list("blocks", "one"), selected = "blocks", inline = TRUE)),
-          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Horizontal axis"),
-            radioButtons("vi_axis", NULL,
-              choiceNames = list(tags$span("Compressed", style = "font-size:12.5px;"), tags$span("Full log10", style = "font-size:12.5px;")),
-              choiceValues = list("compressed", "full"), selected = "compressed", inline = TRUE)),
-          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Scale"),
-            radioButtons("vi_xscale", NULL,
-              choiceNames = list(tags$span("Same in all blocks", style = "font-size:12.5px;"), tags$span("Own per block", style = "font-size:12.5px;")),
-              choiceValues = list("same", "separate"), selected = "same", inline = TRUE))
+        div(class = "vi-grid vi-display",
+          selectInput("vi_layout", "Layout", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
+          conditionalPanel(condition = "input.vi_layout !== 'one'",
+            selectInput("vi_xscale", "Scale of the blocks", choices = c("Same for all blocks" = "same", "Own for each block" = "separate"), selected = "same"))
         ),
         uiOutput("vi_note"),
         plotOutput("vi_plot", height = "auto"),
@@ -3259,13 +3252,21 @@ violation_atoms_2grp <- function(n, p_ctrl, p_exp, h1_ref, delta, a_eff, w_tol =
 }
 
 # One scenario: k predictions, m violated (true theta_t = theta_c + diff_v), the others correct (true theta_t = theta_a).
+# Per-prediction outcomes depend only on n and the true parameters, not on m: computed once per grid and reused.
+violation_cached <- function(cache, key, fn) {
+  if (is.null(cache)) return(fn())
+  if (is.null(cache[[key]])) assign(key, fn(), envir = cache)
+  get(key, envir = cache)
+}
+
 violation_scenario <- function(n, k, m, theta_c, theta_a, diff_v, delta0 = 0, eps = 1e-10, alpha = 0.05,
-                               bonferroni = FALSE, rule = "all", tau = 10, h = 0.01, w_tol = 1e-12, G = NULL) {
+                               bonferroni = FALSE, rule = "all", tau = 10, h = 0.01, w_tol = 1e-12, G = NULL, cache = NULL) {
   a_eff <- if (bonferroni) alpha / k else alpha
   h1 <- shift_ref_by_wiggle(delta0, "≥", eps)
   cls <- list(); counts <- c(k - m, m); p_exp <- c(theta_a, theta_c + diff_v)
   for (j in 1:2) if (counts[j] > 0) {
-    at <- violation_atoms_2grp(n, theta_c, p_exp[j], h1, delta0, a_eff, w_tol, G)
+    at <- violation_cached(cache, sprintf("%d|%.15g|%.15g|%.15g|%.15g|%.15g|%g|%s", n, theta_c, p_exp[j], h1, delta0, a_eff, w_tol, format(G)),
+                           function() violation_atoms_2grp(n, theta_c, p_exp[j], h1, delta0, a_eff, w_tol, G))
     ok <- is.finite(at$value)
     cls[[length(cls) + 1]] <- list(value = at$value[ok], w = at$w[ok], sig = at$sig[ok], count = counts[j])
   }
@@ -3289,7 +3290,7 @@ violation_scenario <- function(n, k, m, theta_c, theta_a, diff_v, delta0 = 0, ep
        q75 = pmf_quantile(full, 0.75) / log(10))
 }
 
-violation_density <- function(d, n = 256) {
+violation_density <- function(d, n = 120) {
   v <- conv_values(d) / log(10); p <- d$pmf / sum(d$pmf)
   keep <- p > 1e-14; v <- v[keep]; p <- p[keep] / sum(p[keep])
   mu <- sum(p * v); s <- sqrt(sum(p * (v - mu)^2))
@@ -3309,11 +3310,13 @@ run_violation_grid <- function(ms, diffs_v, ns, k, theta_c, theta_a, delta0, eps
     expand.grid(m = m, theta_v = dv, n = ns, KEEP.OUT.ATTRS = FALSE)
   }))
   rows <- vector("list", nrow(grid)); dens <- vector("list", nrow(grid))
+  cache <- new.env(parent = emptyenv())       # outcomes per (n, true parameter) are shared by all scenarios
   for (i in seq_len(nrow(grid))) {
     g <- grid[i, ]
     sc <- violation_scenario(n = g$n, k = k, m = g$m, theta_c = theta_c, theta_a = theta_a,
                              diff_v = if (is.na(g$theta_v)) 0 else g$theta_v, delta0 = delta0, eps = eps,
-                             alpha = alpha, bonferroni = bonferroni, rule = rule, tau = tau, h = h, w_tol = w_tol, G = G)
+                             alpha = alpha, bonferroni = bonferroni, rule = rule, tau = tau, h = h, w_tol = w_tol, G = G,
+                             cache = cache)
     rows[[i]] <- data.frame(id = i, m = g$m, theta_v = g$theta_v, n = g$n,
                             median_log10 = sc$median_log10, q25 = sc$q25, q75 = sc$q75,
                             p_bf = sc$p_bf, p_test = sc$p_freq, agree = sc$agree, disagree = sc$disagree,
@@ -3345,17 +3348,17 @@ violation_axis_breaks <- function(lims) {
 # Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
 # "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
 # right: agreement / disagreement of the Bayes factor and the frequentist test.
-violation_plot_core <- function(rows, dens, show, tau, k, axis, x_scale, layout, y_lab) {
+violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
   ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
   one <- identical(layout, "one") && length(ms_all) > 1L
   m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
   pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
     stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
   # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
-  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
+  tx <- function(v) sign(v) * abs(v)^0.4
   xinfo <- function(dl) {         # range and marks of the horizontal axis for a list of densities
     r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
-    list(xr = r + c(-0.04, 0.04) * diff(r), xb = if (identical(axis, "full")) violation_axis_breaks(r_raw) else violation_x_breaks(r_raw, tx))
+    list(xr = r + c(-0.04, 0.04) * diff(r), xb = violation_x_breaks(r_raw, tx))
   }
   xall <- xinfo(dens)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
@@ -3423,8 +3426,8 @@ violation_plot_core <- function(rows, dens, show, tau, k, axis, x_scale, layout,
   list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * (if (one) 0.36 else 0.27) + 0.2)
 }
 
-make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, axis = "compressed", x_scale = "same", layout = "blocks") {
-  violation_plot_core(res$rows, res$dens, show, tau, k, axis, x_scale, layout, expression("True difference" ~ (theta[t] - theta[c]) ~ "of the violated predictions"))
+make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, x_scale = "same", layout = "blocks") {
+  violation_plot_core(res$rows, res$dens, show, tau, k, x_scale, layout, expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions")))
 }
 
 # Functions that must be exported to PSOCK workers on Windows.
@@ -6455,7 +6458,6 @@ server <- function(input, output, session) {
         nf_target           = input$nf_target,
         nf_max_n            = input$nf_max_n,
         main_tabs           = input$main_tabs,
-        vi_axis             = input$vi_axis,
         vi_xscale           = input$vi_xscale,
         vi_layout           = input$vi_layout,
         vi_k                = input$vi_k,
@@ -6548,9 +6550,8 @@ server <- function(input, output, session) {
     if (!is.null(inp$vi_m)) updateTextInput(session, "vi_m", value = as.character(inp$vi_m))
     if (!is.null(inp$vi_diff_v)) updateTextInput(session, "vi_diff_v", value = as.character(inp$vi_diff_v))
     if (!is.null(inp$vi_n)) updateTextInput(session, "vi_n", value = as.character(inp$vi_n))
-    if (!is.null(inp$vi_axis)) updateRadioButtons(session, "vi_axis", selected = inp$vi_axis)
-    if (!is.null(inp$vi_xscale)) updateRadioButtons(session, "vi_xscale", selected = inp$vi_xscale)
-    if (!is.null(inp$vi_layout)) updateRadioButtons(session, "vi_layout", selected = inp$vi_layout)
+    if (!is.null(inp$vi_xscale)) updateSelectInput(session, "vi_xscale", selected = inp$vi_xscale)
+    if (!is.null(inp$vi_layout)) updateSelectInput(session, "vi_layout", selected = inp$vi_layout)
     if (!is.null(inp$main_tabs) && inp$main_tabs %in% share_tab_ids) bslib::nav_select("main_tabs", inp$main_tabs, session = session)
     if (identical(inp$main_tabs, "violations")) shinyjs::delay(2500, shinyjs::click("vi_run"))
   }
@@ -6564,7 +6565,7 @@ server <- function(input, output, session) {
 
   # ── Share link + QR code ────────────────────────────────────────────
   # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
-  share_input_ids <- c("vi_axis", "vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "w_tol_exp", "conv_h", "quad_G", "de_sort_by", "de_sort_dir", "de_nc_global", "de_nt_global", "set_all_p_ctrl", "set_all_p_exp", "set_all_h1_relation", "set_all_h1_ref", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "main_tabs")
+  share_input_ids <- c("vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "w_tol_exp", "conv_h", "quad_G", "de_sort_by", "de_sort_dir", "de_nc_global", "de_nt_global", "set_all_p_ctrl", "set_all_p_exp", "set_all_h1_relation", "set_all_h1_ref", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "main_tabs")
   share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
   share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
   share_url <- function() {
@@ -6695,7 +6696,7 @@ server <- function(input, output, session) {
 
   vi_fig <- reactive({
     res <- vi_res(); req(res)
-    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k, axis = input$vi_axis %||% "compressed",
+    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k,
                          x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
 
@@ -6709,12 +6710,13 @@ server <- function(input, output, session) {
     if (is.null(res)) return(div(class = "sidebar-note", "Set the scenarios and press “Compute results”."))
     s <- res$set
     test_txt <- if (identical(s$rule, "any")) "at least one test significant" else "all tests significant"
+    colour_txt <- if (identical(input$vi_layout, "one")) "Colours: number of violated predictions m. " else "Darker colours: larger N. "
+    axis_txt <- "The horizontal axis is compressed: large absolute values take less room; the marks show the actual Bayes factors."
     div(style = "font-size:12px; color:#475569; margin:2px 0 8px;",
         HTML(sprintf(paste0("<strong>Test decision:</strong> %s (one-sided z tests for two proportions, &alpha; = %s%s). ",
                             "<strong>BF decision:</strong> BF(jH<sub>A</sub> vs UBM) &gt; &tau; = %s. ",
                             "<strong>Agreement</strong> means that both reach the same decision (both for jH<sub>A</sub> or both not). ",
-                            "Dashed line: BF = &tau;. Boxes: median and quartiles. Darker colours: larger N. ",
-                            "Compressed axis: large absolute values take less room (the marks show the actual Bayes factors)."),
+                            "Dashed line: BF = &tau;. Boxes: median and quartiles. ", colour_txt, axis_txt),
                      test_txt, format(s$alpha), if (s$bonferroni) ", Bonferroni correction" else "", format(s$tau))))
   })
 

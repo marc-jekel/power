@@ -173,8 +173,7 @@ plot(v)
 Each block shows one number of violated predictions; all violated predictions in a scenario
 share the same $\theta_v$, and every combination of `m`, `theta_v` and `n` is one scenario. In
 the left panel every row is one sample size (darker is larger), grouped by $\theta_v$; the dashed
-line is the threshold $\tau = 10$. The horizontal axis is compressed for large absolute values
-(`plot(v, axis = "full")` draws the plain log10 axis); the marks show the actual Bayes factors.
+line is the threshold $\tau = 10$. The horizontal axis is compressed for large absolute values; the marks show the actual Bayes factors.
 By default all blocks share one horizontal axis; `x_scale = "separate"` gives every block its own. `layout = "one"` draws all numbers of violated predictions in one plot, one colour each.
 The right panel gives the probability that the Bayes factor and the frequentist test **agree**,
 that is, reach the same decision: both decide for $jH_A$ (the Bayes factor exceeds $\tau$ and all
