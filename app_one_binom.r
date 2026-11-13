@@ -507,7 +507,10 @@ ui <- page_sidebar(
   sidebar = sidebar(
 
     uiOutput("all_warnings_ui"),
-    numericInput("n_cols", "Number of predictions (k)", value = 3, min = 1, max = 30),
+    conditionalPanel(
+      condition = "input.main_tabs !== 'violations'",
+      numericInput("n_cols", "Number of predictions (k)", value = 3, min = 1, max = 30)
+    ),
 
     conditionalPanel(
       condition = "input.main_tabs === 'hypotheses'",
@@ -525,7 +528,7 @@ ui <- page_sidebar(
     ),
 
     conditionalPanel(
-      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size'",
+      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size' || input.main_tabs === 'violations'",
       div(class = "sidebar-divider"),
       div(class = "sidebar-section-title", "Inference"),
       div(style = "display:flex; gap:8px; align-items:flex-end;",
@@ -543,15 +546,18 @@ ui <- page_sidebar(
         ),
         choiceValues = list("all", "any"), selected = "all"),
       checkboxInput("use_bonferroni", "Bonferroni correction", value = FALSE),
-      uiOutput("nf_ha_vol_ui"),
+      conditionalPanel(condition = "input.main_tabs !== 'violations'", uiOutput("nf_ha_vol_ui")),
 
       div(class = "sidebar-divider")
     ),
 
     conditionalPanel(
-      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size'",
+      condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size' || input.main_tabs === 'violations'",
       div(class = "sidebar-section-title", "Advanced"),
-      checkboxInput("use_parallel", tagList(icon("microchip"), HTML(" Parallelization<br>(multi-core)")), value = FALSE),
+      conditionalPanel(
+        condition = "input.main_tabs !== 'violations'",
+        checkboxInput("use_parallel", tagList(icon("microchip"), HTML(" Parallelization<br>(multi-core)")), value = FALSE)
+      ),
       conditionalPanel(
         condition = "input.main_tabs === 'power_analysis'",
         div(class = "sidebar-note",
@@ -581,7 +587,7 @@ ui <- page_sidebar(
     ),
 
     conditionalPanel(
-      condition = "input.main_tabs !== 'power_analysis' && input.main_tabs !== 'sample_size'",
+      condition = "input.main_tabs !== 'power_analysis' && input.main_tabs !== 'sample_size' && input.main_tabs !== 'violations'",
       div(class = "sidebar-divider")
     ),
     div(class = "sidebar-section-title", "Session"),
@@ -2389,6 +2395,36 @@ if (window.Shiny) {
       )
     ),
     nav_panel(
+      title = tagList(icon("triangle-exclamation"), " Violated predictions"),
+      value = "violations",
+      tab_header("Violated predictions: One-sided hypotheses about one proportion",
+                 "A theory that is only partly correct: some predictions hold, others are violated. Vary how many are violated, how strongly, and the sample size, and compare the joint Bayes factor with the frequentist test."),
+      div(style = "max-width:1100px;",
+        div(style = "display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 16px; margin-bottom:6px;",
+          numericInput("vi_k", "Number of predictions (k)", value = 30, min = 2, max = 60, step = 1),
+          textInput("vi_m", "Violated predictions (m), comma separated", value = "3"),
+          numericInput("vi_theta_a", HTML("True &theta; of the correct predictions (&theta;<sub>A</sub>)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
+          textInput("vi_theta_v", HTML("True &theta; of the violated predictions, comma separated"), value = "0.20, 0.30, 0.40, 0.45"),
+          numericInput("vi_theta0", HTML("Threshold &theta;<sub>0</sub> (H<sub>A</sub>: &theta; &gt; &theta;<sub>0</sub>)"), value = 0.5, min = 0.01, max = 0.99, step = 0.01),
+          textInput("vi_n", "Sample size N per prediction, comma separated", value = "20, 100, 200, 500, 1000")
+        ),
+        div(style = "display:flex; flex-wrap:wrap; gap:6px 16px; align-items:flex-end; margin-bottom:8px;",
+          actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
+                       class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+          radioButtons("vi_show", "Right panel shows:",
+            choiceNames = list(tags$span("Disagreement: test and BF decide differently", style = "font-size:13px;"),
+                               tags$span("Agreement: test and BF decide the same", style = "font-size:13px;"),
+                               tags$span("BF supports jH_A, test does not", style = "font-size:13px;")),
+            choiceValues = list("disagree", "agree", "bf_only"), selected = "disagree", inline = TRUE),
+          downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
+          downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
+        ),
+        uiOutput("vi_note"),
+        plotOutput("vi_plot", height = "auto"),
+        uiOutput("vi_table_ui")
+      )
+    ),
+    nav_panel(
       title = tagList(icon("microscope"), " Data analysis"),
       value = "data_analysis",
       tab_header("Data analysis: One-sided hypotheses about one proportion", "Enter the observed data to compute the Bayes factors for each prediction."),
@@ -2809,6 +2845,176 @@ compute_row_from_params <- function(p) {
     n_value          = n_value,
     summaries        = summaries
   )
+}
+
+
+# ---------------------------------------------------------------------------
+# Violated predictions: a theory that is only partly correct.
+# k independent predictions H_0: theta <= theta0 vs H_A: theta > theta0; k - m of them are correct
+# (true theta_a > theta0), m are violated (true theta_v <= theta0). Exact joint BF(jH_A vs UBM) and the
+# 2 x 2 table (BF > tau) x (frequentist decision) without simulation.
+# ---------------------------------------------------------------------------
+dense_pmf <- function(v, wt, h) {
+  keep <- wt >= 1e-12 * sum(wt); v <- v[keep]; wt <- wt[keep]
+  idx <- round(v / h); off <- min(idx)
+  pmf <- numeric(max(idx) - off + 1L)
+  ag <- tapply(wt / sum(wt), idx - off + 1L, sum)
+  pmf[as.integer(names(ag))] <- as.numeric(ag)
+  list(off = off, pmf = pmf)
+}
+# Distribution of a sum of independent log-BFs: classes = list(list(value, w, count)); power in the Fourier domain.
+conv_classes <- function(classes, h) {
+  d <- lapply(classes, function(cl) c(dense_pmf(cl$value, cl$w, h), list(count = cl$count)))
+  L <- sum(vapply(d, function(x) x$count * (length(x$pmf) - 1L), numeric(1))) + 1
+  nf <- nextn(L, c(2L, 3L, 5L)); prod_f <- 1
+  for (x in d) prod_f <- prod_f * fft(c(x$pmf, numeric(nf - length(x$pmf))))^x$count
+  r <- pmax(Re(fft(prod_f, inverse = TRUE)) / nf, 0)[seq_len(L)]
+  list(off = sum(vapply(d, function(x) x$count * x$off, numeric(1))), pmf = r, h = h)
+}
+pmf_above <- function(d, log_thr) { s <- sum(d$pmf); if (s <= 0) return(0); sum(d$pmf[conv_values(d) > log_thr]) / s }
+pmf_quantile <- function(d, p) { v <- conv_values(d); cs <- cumsum(d$pmf) / sum(d$pmf); v[which(cs >= p)[1]] }
+
+# One scenario: k predictions, m violated (true theta_v), the others correct (true theta_a).
+violation_scenario <- function(n, k, m, theta_a, theta_v, theta0 = 0.5, eps = 1e-10, alpha = 0.05,
+                               bonferroni = FALSE, rule = "all", tau = 10, h = 0.01) {
+  a_eff <- if (bonferroni) alpha / k else alpha
+  h1 <- shift_ref_by_wiggle(theta0, "≥", eps)
+  cls <- list(); counts <- c(k - m, m); thetas <- c(theta_a, theta_v)
+  for (j in 1:2) if (counts[j] > 0) {
+    kk <- 0:n; w <- dbinom(kk, n, thetas[j])
+    # log BF(H_A vs UBM) computed in log space, so that strongly violated predictions do not underflow
+    log_ha <- suppressWarnings(pbeta(h1, kk + 1, n - kk + 1, lower.tail = FALSE, log.p = TRUE)) - log1p(-h1)
+    sig <- pbinom(kk - 1L, n, theta0, lower.tail = FALSE) <= a_eff       # exact one-sided test
+    ok <- is.finite(log_ha)
+    cls[[length(cls) + 1]] <- list(value = log_ha[ok], w = w[ok], sig = sig[ok], count = counts[j])
+  }
+  full <- conv_classes(cls, h)
+  log_thr <- log(tau)
+  p_bf <- pmf_above(full, log_thr)
+  # frequentist event: all tests significant (rule all) or at least one (rule any, via the complement)
+  restr <- function(use_sig) {
+    cl2 <- lapply(cls, function(cl) { keep <- if (use_sig) cl$sig else !cl$sig; list(value = cl$value, w = cl$w * keep, count = cl$count) })
+    mass <- prod(vapply(cl2, function(cl) sum(cl$w)^cl$count, numeric(1)))
+    if (mass <= 0) return(list(mass = 0, p_bf = 0))
+    cl2 <- lapply(cl2, function(cl) { k2 <- cl$w > 0; list(value = cl$value[k2], w = cl$w[k2], count = cl$count) })
+    list(mass = mass, p_bf = mass * pmf_above(conv_classes(cl2, h), log_thr))
+  }
+  if (identical(rule, "all")) { r <- restr(TRUE); p_e <- r$mass; both <- r$p_bf }
+  else { r <- restr(FALSE); p_e <- 1 - r$mass; both <- p_bf - r$p_bf }
+  tab <- c(both = both, bf_only = p_bf - both, freq_only = p_e - both, neither = 1 - p_bf - p_e + both)
+  list(n = n, k = k, m = m, full = full, p_bf = p_bf, p_freq = p_e, cells = pmax(tab, 0),
+       agree = sum(pmax(tab, 0)[c("both", "neither")]), disagree = sum(pmax(tab, 0)[c("bf_only", "freq_only")]),
+       median_log10 = pmf_quantile(full, 0.5) / log(10), q25 = pmf_quantile(full, 0.25) / log(10), q75 = pmf_quantile(full, 0.75) / log(10))
+}
+
+# Density of the log10 joint BF for the half violins (from the exact distribution, scaled to a maximum of 1).
+violation_density <- function(d, n = 256) {
+  v <- conv_values(d) / log(10); p <- d$pmf / sum(d$pmf)
+  keep <- p > 1e-14; v <- v[keep]; p <- p[keep] / sum(p[keep])
+  mu <- sum(p * v); s <- sqrt(sum(p * (v - mu)^2))
+  q <- function(pr) v[which(cumsum(p) >= pr)[1]]
+  iqr <- q(0.75) - q(0.25)
+  bw <- max(0.4 * min(s, if (iqr > 0) iqr / 1.34 else s), 5 * d$h / log(10), 1e-6)
+  rng <- c(q(0.0005) - 3 * bw, q(0.9995) + 3 * bw)
+  dn <- stats::density(v, weights = p, bw = bw, n = n, from = rng[1], to = rng[2])
+  data.frame(x = dn$x, d = dn$y / max(dn$y))
+}
+
+# All scenarios of the grid m x theta_v x N. Returns list(rows = data.frame, dens = list of densities).
+run_violation_grid <- function(ms, thetas_v, ns, k, theta_a, theta0, eps, alpha, bonferroni, rule, tau,
+                               h = 0.01, progress = NULL) {
+  grid <- do.call(rbind, lapply(ms, function(m) {
+    tv <- if (m == 0) NA_real_ else thetas_v
+    expand.grid(m = m, theta_v = tv, n = ns, KEEP.OUT.ATTRS = FALSE)
+  }))
+  rows <- vector("list", nrow(grid)); dens <- vector("list", nrow(grid))
+  for (i in seq_len(nrow(grid))) {
+    g <- grid[i, ]
+    sc <- violation_scenario(n = g$n, k = k, m = g$m, theta_a = theta_a,
+                             theta_v = if (is.na(g$theta_v)) theta_a else g$theta_v,
+                             theta0 = theta0, eps = eps, alpha = alpha, bonferroni = bonferroni,
+                             rule = rule, tau = tau, h = h)
+    rows[[i]] <- data.frame(id = i, m = g$m, theta_v = g$theta_v, n = g$n,
+                            median_log10 = sc$median_log10, q25 = sc$q25, q75 = sc$q75,
+                            p_bf = sc$p_bf, p_test = sc$p_freq, agree = sc$agree, disagree = sc$disagree,
+                            bf_only = unname(sc$cells["bf_only"]), test_only = unname(sc$cells["freq_only"]))
+    dens[[i]] <- violation_density(sc$full)
+    if (!is.null(progress)) progress(i, nrow(grid))
+  }
+  list(rows = do.call(rbind, rows), dens = dens)
+}
+
+# x-axis labels 10^v (1 for v = 0), one style throughout.
+violation_axis_labels <- function(v) parse(text = ifelse(v == 0, "1", paste0("10^{", as.integer(v), "}")))
+violation_axis_breaks <- function(lims) {
+  b <- pretty(lims, n = 6)
+  b <- b[abs(b - round(b)) < 1e-9 & b >= lims[1L] & b <= lims[2L]]
+  round(b)
+}
+
+# Figure: per number of violated predictions m one block. Left: distribution of BF(jH_A vs UBM) for every
+# combination of theta_v (groups) and N (rows, darker = larger N); right: agreement / disagreement.
+make_violation_plot <- function(res, show = "disagree", tau = 10, k = 30) {
+  rows <- res$rows; ns <- sort(unique(rows$n))
+  pal <- stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
+  xr <- range(unlist(lapply(res$dens, function(d) range(d$x))), 0, log10(tau))
+  xr <- xr + c(-0.04, 0.04) * diff(xr)
+  show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
+  plots <- list(); heights <- numeric(0)
+  for (m in sort(unique(rows$m))) {
+    d <- rows[rows$m == m, , drop = FALSE]
+    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest theta_v
+    d$y <- NA_real_; y0 <- 0; centers <- numeric(0)
+    for (g in rev(groups)) {                                               # build from the bottom
+      idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
+      idx <- idx[order(d$n[idx])]
+      d$y[idx] <- y0 + seq_along(idx) - 1
+      centers <- c(centers, mean(d$y[idx])); y0 <- y0 + length(idx) + 0.9
+    }
+    glab <- vapply(rev(groups), function(g) if (is.na(g)) "none" else formatC(g, format = "f", digits = 2), "")
+    poly <- do.call(rbind, lapply(seq_len(nrow(d)), function(i) {
+      dd <- res$dens[[d$id[i]]]
+      data.frame(id = d$id[i], x = c(dd$x, rev(dd$x)), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
+                 n_f = as.character(d$n[i]))
+    }))
+    d$n_f <- as.character(d$n)
+    d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
+    d$grp <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
+    ylim <- c(-0.7, max(d$y) + 1.1)
+    left <- ggplot2::ggplot() +
+      ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
+      ggplot2::geom_vline(xintercept = log10(tau), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
+      ggplot2::geom_polygon(data = poly, ggplot2::aes(x = x, y = y, group = id, fill = n_f, colour = n_f),
+                            alpha = 0.55, linewidth = 0.3) +
+      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25, xmax = q75, ymin = y - 0.42, ymax = y - 0.12),
+                         fill = "white", colour = "#475569", linewidth = 0.3) +
+      ggplot2::geom_segment(data = d, ggplot2::aes(x = median_log10, xend = median_log10, y = y - 0.42, yend = y - 0.12),
+                            colour = "#1e293b", linewidth = 0.5) +
+      ggplot2::scale_fill_manual(values = pal, guide = "none") + ggplot2::scale_colour_manual(values = pal, guide = "none") +
+      ggplot2::scale_x_continuous(breaks = violation_axis_breaks, labels = violation_axis_labels,
+                                  limits = xr, expand = c(0, 0)) +
+      ggplot2::scale_y_continuous(breaks = d$y, labels = d$n, limits = ylim, expand = c(0, 0)) +
+      ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(k) ~ "joint predictions"), y = "Sample size per prediction (N)",
+                    title = sprintf("%d of %d predictions violated", m, k)) +
+      ggplot2::theme_minimal(base_size = 10) +
+      ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
+                     panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
+                     plot.title = ggplot2::element_text(face = "bold", size = 10))
+    right <- ggplot2::ggplot(d, ggplot2::aes(x = val, y = y)) +
+      ggplot2::geom_path(ggplot2::aes(group = grp), colour = "#475569", linewidth = 0.3) +
+      ggplot2::geom_point(ggplot2::aes(colour = n_f), size = 2.2, show.legend = FALSE) +
+      ggplot2::scale_colour_manual(values = pal) +
+      ggplot2::scale_x_continuous(limits = c(-0.05, 1.05), breaks = c(0, 0.5, 1), labels = c("0", ".5", "1"), expand = c(0, 0)) +
+      ggplot2::scale_y_continuous(breaks = centers, labels = glab, limits = ylim, expand = c(0, 0), position = "right") +
+      ggplot2::labs(x = show_lab, y = expression("True" ~ theta ~ "of the violated predictions")) +
+      ggplot2::theme_minimal(base_size = 10) +
+      ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
+                     panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
+                     axis.text.y.left = ggplot2::element_blank())
+    plots[[length(plots) + 1L]] <- patchwork::wrap_plots(left, right, nrow = 1, widths = c(4.4, 1))
+    heights <- c(heights, max(d$y) + 3.2)
+  }
+  list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * 0.27 + 0.2)
 }
 
 # Functions that must be exported to PSOCK workers on Windows.
@@ -5945,6 +6151,92 @@ server <- function(input, output, session) {
     results_display_version(isolate(results_display_version()) + 1L)
 
   })
+
+  # ── Violated predictions ─────────────────────────────────────────────
+  vi_res <- reactiveVal(NULL)
+  vi_num_list <- function(x) {
+    v <- suppressWarnings(as.numeric(trimws(strsplit(gsub(";", ",", x), ",")[[1]])))
+    v[!is.na(v)]
+  }
+
+  observeEvent(input$vi_run, {
+    k  <- suppressWarnings(as.integer(input$vi_k))
+    ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_theta_v)); ns <- unique(vi_num_list(input$vi_n))
+    th_a <- input$vi_theta_a; th0 <- input$vi_theta0
+    err <- function(msg) { showNotification(msg, type = "error", duration = 8); NULL }
+    if (is.na(k) || k < 2 || k > 60) return(err("k must be between 2 and 60."))
+    if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0 | ms > k) || length(ms) > 4)
+      return(err("Violated predictions (m): up to four whole numbers between 0 and k."))
+    if (any(ms > 0) && (length(tv) == 0 || any(tv <= 0 | tv > th0) || length(tv) > 6))
+      return(err("True θ of the violated predictions: up to six values above 0 and not above the threshold θ₀."))
+    if (length(ns) == 0 || any(ns != round(ns)) || any(ns < 1 | ns > 5000) || length(ns) > 8)
+      return(err("Sample sizes: up to eight whole numbers between 1 and 5000."))
+    if (is.na(th_a) || is.na(th0) || th_a <= th0) return(err("θ_A of the correct predictions must exceed the threshold θ₀."))
+    n_sc <- sum(ifelse(ms == 0, 1, length(tv))) * length(ns)
+    if (n_sc > 150) return(err(sprintf("%d scenarios are too many (maximum 150).", n_sc)))
+    set <- list(k = k, theta_a = th_a, theta0 = th0, tau = input$bf_threshold, alpha = input$alpha,
+                rule = input$conv_rule, bonferroni = isTRUE(input$use_bonferroni), eps = input$h1_wiggle,
+                h = safe_num(suppressWarnings(as.numeric(input$conv_h)), 0.01))
+    withProgress(message = "Computing scenarios", value = 0, {
+      res <- run_violation_grid(ms = sort(ms), thetas_v = tv, ns = sort(ns), k = k, theta_a = th_a, theta0 = th0,
+                                eps = set$eps, alpha = set$alpha, bonferroni = set$bonferroni, rule = set$rule,
+                                tau = set$tau, h = set$h, progress = function(i, n) setProgress(i / n))
+    })
+    res$set <- set
+    vi_res(res)
+  })
+
+  vi_fig <- reactive({
+    res <- vi_res(); req(res)
+    make_violation_plot(res, show = input$vi_show, tau = res$set$tau, k = res$set$k)
+  })
+
+  output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {
+    f <- tryCatch(vi_fig(), error = function(e) NULL)
+    if (is.null(f)) 100 else round(f$height_in * 96)
+  }, res = 96)
+
+  output$vi_note <- renderUI({
+    res <- vi_res()
+    if (is.null(res)) return(div(class = "sidebar-note", "Set the scenarios and press “Compute results”."))
+    s <- res$set
+    test_txt <- if (identical(s$rule, "any")) "at least one test significant" else "all tests significant"
+    div(style = "font-size:12px; color:#475569; margin:2px 0 8px;",
+        HTML(sprintf(paste0("<strong>Test decision:</strong> %s (one-sided exact tests, &alpha; = %s%s). ",
+                            "<strong>BF decision:</strong> BF(jH<sub>A</sub> vs UBM) &gt; &tau; = %s. ",
+                            "<strong>Agreement</strong> means both reach the same decision, <strong>disagreement</strong> that they differ. ",
+                            "Dashed line: BF = &tau;. Boxes: median and quartiles. Darker colours: larger N."),
+                     test_txt, format(s$alpha), if (s$bonferroni) ", Bonferroni correction" else "", format(s$tau))))
+  })
+
+  vi_table <- reactive({
+    res <- vi_res(); req(res)
+    r <- res$rows
+    data.frame(`Violated (m)` = r$m, `True theta of violated` = ifelse(is.na(r$theta_v), "-", formatC(r$theta_v, format = "f", digits = 2)),
+               N = r$n, `Median log10 BF` = round(r$median_log10, 2),
+               `P(BF > tau)` = signif(r$p_bf, 3), `P(test significant)` = signif(r$p_test, 3),
+               `P(agreement)` = signif(r$agree, 3), `P(disagreement)` = signif(r$disagree, 3),
+               `P(BF yes, test no)` = signif(r$bf_only, 3), `P(test yes, BF no)` = signif(r$test_only, 3),
+               check.names = FALSE)
+  })
+  output$vi_table <- renderTable({ vi_table() }, digits = 4, striped = TRUE, spacing = "xs")
+  output$vi_table_ui <- renderUI({
+    req(vi_res())
+    tags$details(style = "margin-top:10px;", tags$summary("Numbers"), div(style = "overflow-x:auto; font-size:12px;", tableOutput("vi_table")))
+  })
+
+  output$vi_dl_pdf <- downloadHandler(
+    filename = function() "violated_predictions.pdf",
+    content = function(file) {
+      f <- vi_fig()
+      grDevices::cairo_pdf(file, width = 9, height = f$height_in)
+      print(f$plot)
+      grDevices::dev.off()
+    })
+  output$vi_dl_csv <- downloadHandler(
+    filename = function() "violated_predictions.csv",
+    content = function(file) utils::write.csv(vi_table(), file, row.names = FALSE))
+
 }
 
 shinyApp(ui, server)
