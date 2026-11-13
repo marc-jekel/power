@@ -513,7 +513,7 @@ share_css <- r"---(
 .pw-toast.pw-toast-out { opacity: 0; }
 .vi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; margin: 4px 0 6px; }
 .vi-grid .form-group { margin-bottom: 6px; }
-.vi-grid label.control-label { font-size: 12.5px; font-weight: 600; color: #334155; min-height: 2.7em; display: block; line-height: 1.25; margin-bottom: 3px; }
+.vi-grid label.control-label { font-size: 12.5px; font-weight: 600; color: #334155; min-height: 1.5em; display: block; line-height: 1.25; margin-bottom: 3px; }
 .vi-grid .form-control { font-size: 13px; padding: 4px 8px; height: 32px; }
 .vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
 .vi-actions .shiny-input-container { margin-bottom: 0; }
@@ -526,6 +526,8 @@ share_css <- r"---(
 .vi-opt-label { font-size: 11.5px; font-weight: 700; color: #475569; }
 .vi-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 10px; }
 .vi-actions .btn { margin: 0; }
+.vi-actions .shiny-input-container, .vi-actions .form-group { margin-bottom: 0; }
+.vi-actions .selectize-input { min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
 @media (max-width: 900px) { .vi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .pw-share-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
@@ -2504,29 +2506,25 @@ if (window.Shiny) {
       title = tagList(icon("triangle-exclamation"), " Violated predictions"),
       value = "violations",
       tab_header("Violated predictions: One-sided hypotheses about one proportion",
-                 "A theory that is only partly correct: some predictions hold, others are violated. Vary how many are violated, how strongly, and the sample size, and compare the joint Bayes factor with the frequentist test."),
+                 "How do the joint Bayes factor and the frequentist test react when some predictions are violated?"),
       div(style = "max-width:1100px;",
-        div(class = "vi-help",
-          HTML("Every combination of the values below is one scenario. In a scenario, <b>m</b> predictions are violated, all with the same true &theta;, and the other <b>k &minus; m</b> are correct. One block of the plot per value of m; within a block, one group of rows per value of &theta; of the violated predictions and one row per sample size.")),
         div(class = "vi-grid",
-          numericInput("vi_k", "Number of predictions (k)", value = 30, min = 2, max = 60, step = 1),
-          textInput("vi_m", "Number of violated predictions m (one block per value), e.g. 1, 3, 5", value = "3"),
-          numericInput("vi_theta_a", HTML("True &theta; of correct predictions (&theta;<sub>A</sub>)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
-          textInput("vi_theta_v", HTML("True &theta; of the violated predictions (one group per value), e.g. 0.2, 0.4"), value = "0.20, 0.30, 0.40, 0.45"),
+          numericInput("vi_k", tags$span(title = "Number of joint predictions", "Predictions k"), value = 30, min = 2, max = 60, step = 1),
+          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m"), value = "3", placeholder = "e.g. 1, 3, 5"),
+          numericInput("vi_theta_a", HTML("True &theta; of correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
+          textInput("vi_theta_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True &theta; of violated predictions")), value = "0.20, 0.30, 0.40, 0.45", placeholder = "e.g. 0.2, 0.4"),
           numericInput("vi_theta0", HTML("Threshold &theta;<sub>0</sub> (H<sub>A</sub>: &theta; &gt; &theta;<sub>0</sub>)"), value = 0.5, min = 0.01, max = 0.99, step = 0.01),
-          textInput("vi_n", "Sample size N per prediction (one row per value), e.g. 20, 100, 500", value = "20, 100, 200, 500, 1000")
+          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per prediction"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
         ),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+          selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
+          conditionalPanel(condition = "input.vi_layout !== 'one'",
+            selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
-        ),
-        div(class = "vi-grid vi-display",
-          selectInput("vi_layout", "Layout", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
-          conditionalPanel(condition = "input.vi_layout !== 'one'",
-            selectInput("vi_xscale", "Scale of the blocks", choices = c("Same for all blocks" = "same", "Own for each block" = "separate"), selected = "same"))
         ),
         uiOutput("vi_note"),
         plotOutput("vi_plot", height = "auto"),
@@ -6430,17 +6428,12 @@ server <- function(input, output, session) {
 
   output$vi_summary <- renderUI({
     ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_theta_v)); ns <- unique(vi_num_list(input$vi_n))
-    k <- suppressWarnings(as.integer(input$vi_k))
-    if (length(ms) == 0 || length(ns) == 0 || is.na(k) || (any(ms > 0) && length(tv) == 0))
+    if (length(ms) == 0 || length(ns) == 0 || (any(ms > 0) && length(tv) == 0))
       return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
-    fmt <- function(x) paste(format(x, trim = TRUE), collapse = ", ")
     n_sc <- sum(ifelse(ms == 0, 1, length(tv))) * length(ns)
-    pl <- function(n) if (n == 1) "" else "s"
-    grp <- if (all(ms == 0)) "no violated predictions" else
-      sprintf("%d group%s of rows (&theta; of the violated predictions = %s)", length(tv), pl(length(tv)), fmt(tv))
-    div(class = "vi-help", style = "margin-top:-2px;",
-        HTML(sprintf("<b>%d scenario%s:</b> %d block%s (m = %s of k = %d predictions), each with %s and %d sample size%s (N = %s).",
-                     n_sc, pl(n_sc), length(ms), pl(length(ms)), fmt(ms), k, grp, length(ns), pl(length(ns)), fmt(ns))))
+    div(class = "vi-help", sprintf("%d scenarios = %d block%s (m) \u00d7 %d value%s (\u03b8) \u00d7 %d sample size%s",
+                                   n_sc, length(ms), if (length(ms) == 1) "" else "s", length(tv), if (length(tv) == 1) "" else "s",
+                                   length(ns), if (length(ns) == 1) "" else "s"))
   })
 
   vi_fig <- reactive({
@@ -6456,17 +6449,12 @@ server <- function(input, output, session) {
 
   output$vi_note <- renderUI({
     res <- vi_res()
-    if (is.null(res)) return(div(class = "sidebar-note", "Set the scenarios and press “Compute results”."))
+    if (is.null(res)) return(NULL)
     s <- res$set
-    test_txt <- if (identical(s$rule, "any")) "at least one test significant" else "all tests significant"
-    colour_txt <- if (identical(input$vi_layout, "one")) "Colours: number of violated predictions m. " else "Darker colours: larger N. "
-    axis_txt <- "The horizontal axis is compressed: large absolute values take less room; the marks show the actual Bayes factors."
-    div(style = "font-size:12px; color:#475569; margin:2px 0 8px;",
-        HTML(sprintf(paste0("<strong>Test decision:</strong> %s (one-sided exact tests, &alpha; = %s%s). ",
-                            "<strong>BF decision:</strong> BF(jH<sub>A</sub> vs UBM) &gt; &tau; = %s. ",
-                            "<strong>Agreement</strong> means that both reach the same decision (both for jH<sub>A</sub> or both not). ",
-                            "Dashed line: BF = &tau;. Boxes: median and quartiles. ", colour_txt, axis_txt),
-                     test_txt, format(s$alpha), if (s$bonferroni) ", Bonferroni correction" else "", format(s$tau))))
+    div(class = "vi-help", style = "margin:2px 0 6px;",
+        HTML(sprintf("Test: %s (&alpha; = %s%s). BF decision: BF &gt; &tau; = %s. <b>Agreement</b>: both decide the same. Dashed line: BF = &tau;. Axis compressed; marks show actual values.",
+                     if (identical(s$rule, "any")) "at least one significant" else "all significant", format(s$alpha),
+                     if (s$bonferroni) ", Bonferroni" else "", format(s$tau))))
   })
 
   vi_table <- reactive({
