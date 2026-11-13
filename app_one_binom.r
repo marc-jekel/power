@@ -511,6 +511,17 @@ share_css <- r"---(
 .pw-qr-btns button:hover { background: #e2e8f0; }
 .pw-toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 10600; padding: 8px 16px; border-radius: 8px; background: #0f1f1c; color: #fff; font-size: 13px; transition: opacity .4s; }
 .pw-toast.pw-toast-out { opacity: 0; }
+.vi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; margin: 4px 0 6px; }
+.vi-grid .form-group { margin-bottom: 6px; }
+.vi-grid label.control-label { font-size: 12.5px; font-weight: 600; color: #334155; min-height: 2.7em; display: block; line-height: 1.25; margin-bottom: 3px; }
+.vi-grid .form-control { font-size: 13px; padding: 4px 8px; height: 32px; }
+.vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
+.vi-actions .shiny-input-container { margin-bottom: 0; }
+.vi-actions .form-group { margin-bottom: 0; }
+.vi-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 10px; }
+.vi-actions .btn { margin: 0; }
+@media (max-width: 900px) { .vi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .pw-share-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 )---"
 
@@ -2489,22 +2500,23 @@ if (window.Shiny) {
       tab_header("Violated predictions: One-sided hypotheses about one proportion",
                  "A theory that is only partly correct: some predictions hold, others are violated. Vary how many are violated, how strongly, and the sample size, and compare the joint Bayes factor with the frequentist test."),
       div(style = "max-width:1100px;",
-        div(style = "display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 16px; margin-bottom:6px;",
+        div(class = "vi-help",
+          HTML("Every combination of the values below is one scenario. In a scenario, <b>m</b> predictions are violated, all with the same true &theta;, and the other <b>k &minus; m</b> are correct. One block of the plot per value of m; within a block, one group of rows per value of &theta; of the violated predictions and one row per sample size.")),
+        div(class = "vi-grid",
           numericInput("vi_k", "Number of predictions (k)", value = 30, min = 2, max = 60, step = 1),
-          textInput("vi_m", "Violated predictions (m), comma separated", value = "3"),
-          numericInput("vi_theta_a", HTML("True &theta; of the correct predictions (&theta;<sub>A</sub>)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
-          textInput("vi_theta_v", HTML("True &theta; of the violated predictions, comma separated"), value = "0.20, 0.30, 0.40, 0.45"),
+          textInput("vi_m", "Number of violated predictions m (one block per value), e.g. 1, 3, 5", value = "3"),
+          numericInput("vi_theta_a", HTML("True &theta; of correct predictions (&theta;<sub>A</sub>)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
+          textInput("vi_theta_v", HTML("True &theta; of the violated predictions (one group per value), e.g. 0.2, 0.4"), value = "0.20, 0.30, 0.40, 0.45"),
           numericInput("vi_theta0", HTML("Threshold &theta;<sub>0</sub> (H<sub>A</sub>: &theta; &gt; &theta;<sub>0</sub>)"), value = 0.5, min = 0.01, max = 0.99, step = 0.01),
-          textInput("vi_n", "Sample size N per prediction, comma separated", value = "20, 100, 200, 500, 1000")
+          textInput("vi_n", "Sample size N per prediction (one row per value), e.g. 20, 100, 500", value = "20, 100, 200, 500, 1000")
         ),
-        div(style = "display:flex; flex-wrap:wrap; gap:6px 16px; align-items:flex-end; margin-bottom:8px;",
+        uiOutput("vi_summary"),
+        div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-          radioButtons("vi_show", "Right panel shows:",
-            choiceNames = list(tags$span("Disagreement: test and BF decide differently", style = "font-size:13px;"),
-                               tags$span("Agreement: test and BF decide the same", style = "font-size:13px;"),
-                               tags$span("BF supports jH_A, test does not", style = "font-size:13px;")),
-            choiceValues = list("disagree", "agree", "bf_only"), selected = "disagree", inline = TRUE),
+          radioButtons("vi_axis", NULL,
+            choiceNames = list(tags$span("Compressed axis", style = "font-size:12.5px;"), tags$span("Full log10 axis", style = "font-size:12.5px;")),
+            choiceValues = list("compressed", "full"), selected = "compressed", inline = TRUE),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
         ),
@@ -3033,6 +3045,16 @@ run_violation_grid <- function(ms, thetas_v, ns, k, theta_a, theta0, eps, alpha,
   list(rows = do.call(rbind, rows), dens = dens)
 }
 
+# x-axis marks (log10 BF values) for the compressed axis: keep the marks apart and always include 0
+violation_x_breaks <- function(raw_range, tx) {
+  cand <- sort(unique(c(0, outer(c(-1, 1), c(1, 2, 5) %o% 10^(0:4)))))
+  cand <- cand[cand >= raw_range[1] & cand <= raw_range[2]]
+  pos <- tx(cand); gap <- 0.075 * diff(tx(raw_range))
+  keep <- cand == 0
+  for (i in order(abs(cand))) if (!keep[i] && all(abs(pos[i] - pos[keep]) >= gap)) keep[i] <- TRUE
+  round(cand[keep])
+}
+
 # x-axis labels 10^v (1 for v = 0), one style throughout.
 violation_axis_labels <- function(v) parse(text = ifelse(v == 0, "1", paste0("10^{", as.integer(v), "}")))
 violation_axis_breaks <- function(lims) {
@@ -3043,11 +3065,14 @@ violation_axis_breaks <- function(lims) {
 
 # Figure: per number of violated predictions m one block. Left: distribution of BF(jH_A vs UBM) for every
 # combination of theta_v (groups) and N (rows, darker = larger N); right: agreement / disagreement.
-make_violation_plot <- function(res, show = "disagree", tau = 10, k = 30) {
+make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, axis = "compressed") {
   rows <- res$rows; ns <- sort(unique(rows$n))
   pal <- stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
-  xr <- range(unlist(lapply(res$dens, function(d) range(d$x))), 0, log10(tau))
-  xr <- xr + c(-0.04, 0.04) * diff(xr)
+  # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
+  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
+  xr_raw <- range(unlist(lapply(res$dens, function(d) range(d$x))), 0, log10(tau))
+  xr <- tx(xr_raw); xr <- xr + c(-0.04, 0.04) * diff(xr)
+  xb <- if (identical(axis, "full")) violation_axis_breaks(xr_raw) else violation_x_breaks(xr_raw, tx)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
   plots <- list(); heights <- numeric(0)
   for (m in sort(unique(rows$m))) {
@@ -3063,25 +3088,25 @@ make_violation_plot <- function(res, show = "disagree", tau = 10, k = 30) {
     glab <- vapply(rev(groups), function(g) if (is.na(g)) "none" else formatC(g, format = "f", digits = 2), "")
     poly <- do.call(rbind, lapply(seq_len(nrow(d)), function(i) {
       dd <- res$dens[[d$id[i]]]
-      data.frame(id = d$id[i], x = c(dd$x, rev(dd$x)), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
+      data.frame(id = d$id[i], x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
                  n_f = as.character(d$n[i]))
     }))
     d$n_f <- as.character(d$n)
+    d$q25t <- tx(d$q25); d$q75t <- tx(d$q75); d$medt <- tx(d$median_log10)
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
     d$grp <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
     ylim <- c(-0.7, max(d$y) + 1.1)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
-      ggplot2::geom_vline(xintercept = log10(tau), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
+      ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
       ggplot2::geom_polygon(data = poly, ggplot2::aes(x = x, y = y, group = id, fill = n_f, colour = n_f),
                             alpha = 0.55, linewidth = 0.3) +
-      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25, xmax = q75, ymin = y - 0.42, ymax = y - 0.12),
+      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = y - 0.42, ymax = y - 0.12),
                          fill = "white", colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_segment(data = d, ggplot2::aes(x = median_log10, xend = median_log10, y = y - 0.42, yend = y - 0.12),
+      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = y - 0.42, yend = y - 0.12),
                             colour = "#1e293b", linewidth = 0.5) +
       ggplot2::scale_fill_manual(values = pal, guide = "none") + ggplot2::scale_colour_manual(values = pal, guide = "none") +
-      ggplot2::scale_x_continuous(breaks = violation_axis_breaks, labels = violation_axis_labels,
-                                  limits = xr, expand = c(0, 0)) +
+      ggplot2::scale_x_continuous(breaks = tx(xb), labels = violation_axis_labels(xb), limits = xr, expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = d$y, labels = d$n, limits = ylim, expand = c(0, 0)) +
       ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(k) ~ "joint predictions"), y = "Sample size per prediction (N)",
                     title = sprintf("%d of %d predictions violated", m, k)) +
@@ -6166,13 +6191,13 @@ server <- function(input, output, session) {
         nf_target           = input$nf_target,
         nf_max_n            = input$nf_max_n,
         main_tabs           = input$main_tabs,
+        vi_axis             = input$vi_axis,
         vi_k                = input$vi_k,
         vi_theta_a          = input$vi_theta_a,
         vi_theta0           = input$vi_theta0,
         vi_m                = input$vi_m,
         vi_theta_v          = input$vi_theta_v,
-        vi_n                = input$vi_n,
-        vi_show             = input$vi_show
+        vi_n                = input$vi_n
       ),
       stored = snap
     )
@@ -6251,7 +6276,7 @@ server <- function(input, output, session) {
     if (!is.null(inp$vi_m)) updateTextInput(session, "vi_m", value = as.character(inp$vi_m))
     if (!is.null(inp$vi_theta_v)) updateTextInput(session, "vi_theta_v", value = as.character(inp$vi_theta_v))
     if (!is.null(inp$vi_n)) updateTextInput(session, "vi_n", value = as.character(inp$vi_n))
-    if (!is.null(inp$vi_show)) updateRadioButtons(session, "vi_show", selected = inp$vi_show)
+    if (!is.null(inp$vi_axis)) updateRadioButtons(session, "vi_axis", selected = inp$vi_axis)
     if (!is.null(inp$main_tabs) && inp$main_tabs %in% share_tab_ids) bslib::nav_select("main_tabs", inp$main_tabs, session = session)
     if (identical(inp$main_tabs, "violations")) shinyjs::delay(2500, shinyjs::click("vi_run"))
   }
@@ -6265,7 +6290,7 @@ server <- function(input, output, session) {
 
   # ── Share link + QR code ────────────────────────────────────────────
   # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
-  share_input_ids <- c("n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_show", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_show", "main_tabs")
+  share_input_ids <- c("vi_axis", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "main_tabs")
   share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
   share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
   share_url <- function() {
@@ -6353,12 +6378,12 @@ server <- function(input, output, session) {
     th_a <- input$vi_theta_a; th0 <- input$vi_theta0
     err <- function(msg) { showNotification(msg, type = "error", duration = 8); NULL }
     if (is.na(k) || k < 2 || k > 60) return(err("k must be between 2 and 60."))
-    if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0 | ms > k) || length(ms) > 4)
-      return(err("Violated predictions (m): up to four whole numbers between 0 and k."))
-    if (any(ms > 0) && (length(tv) == 0 || any(tv <= 0 | tv > th0) || length(tv) > 6))
-      return(err("True θ of the violated predictions: up to six values above 0 and not above the threshold θ₀."))
-    if (length(ns) == 0 || any(ns != round(ns)) || any(ns < 1 | ns > 5000) || length(ns) > 8)
-      return(err("Sample sizes: up to eight whole numbers between 1 and 5000."))
+    if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0 | ms > k) || length(ms) > 8)
+      return(err("Violated predictions (m): up to eight whole numbers between 0 and k."))
+    if (any(ms > 0) && (length(tv) == 0 || any(tv <= 0 | tv > th0) || length(tv) > 8))
+      return(err("True θ of the violated predictions: up to eight values above 0 and not above the threshold θ₀."))
+    if (length(ns) == 0 || any(ns != round(ns)) || any(ns < 1 | ns > 5000) || length(ns) > 10)
+      return(err("Sample sizes: up to ten whole numbers between 1 and 5000."))
     if (is.na(th_a) || is.na(th0) || th_a <= th0) return(err("θ_A of the correct predictions must exceed the threshold θ₀."))
     n_sc <- sum(ifelse(ms == 0, 1, length(tv))) * length(ns)
     if (n_sc > 150) return(err(sprintf("%d scenarios are too many (maximum 150).", n_sc)))
@@ -6374,9 +6399,24 @@ server <- function(input, output, session) {
     vi_res(res)
   })
 
+  output$vi_summary <- renderUI({
+    ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_theta_v)); ns <- unique(vi_num_list(input$vi_n))
+    k <- suppressWarnings(as.integer(input$vi_k))
+    if (length(ms) == 0 || length(ns) == 0 || is.na(k) || (any(ms > 0) && length(tv) == 0))
+      return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
+    fmt <- function(x) paste(format(x, trim = TRUE), collapse = ", ")
+    n_sc <- sum(ifelse(ms == 0, 1, length(tv))) * length(ns)
+    pl <- function(n) if (n == 1) "" else "s"
+    grp <- if (all(ms == 0)) "no violated predictions" else
+      sprintf("%d group%s of rows (&theta; of the violated predictions = %s)", length(tv), pl(length(tv)), fmt(tv))
+    div(class = "vi-help", style = "margin-top:-2px;",
+        HTML(sprintf("<b>%d scenario%s:</b> %d block%s (m = %s of k = %d predictions), each with %s and %d sample size%s (N = %s).",
+                     n_sc, pl(n_sc), length(ms), pl(length(ms)), fmt(ms), k, grp, length(ns), pl(length(ns)), fmt(ns))))
+  })
+
   vi_fig <- reactive({
     res <- vi_res(); req(res)
-    make_violation_plot(res, show = input$vi_show, tau = res$set$tau, k = res$set$k)
+    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k, axis = input$vi_axis %||% "compressed")
   })
 
   output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {
@@ -6392,8 +6432,9 @@ server <- function(input, output, session) {
     div(style = "font-size:12px; color:#475569; margin:2px 0 8px;",
         HTML(sprintf(paste0("<strong>Test decision:</strong> %s (one-sided exact tests, &alpha; = %s%s). ",
                             "<strong>BF decision:</strong> BF(jH<sub>A</sub> vs UBM) &gt; &tau; = %s. ",
-                            "<strong>Agreement</strong> means both reach the same decision, <strong>disagreement</strong> that they differ. ",
-                            "Dashed line: BF = &tau;. Boxes: median and quartiles. Darker colours: larger N."),
+                            "<strong>Agreement</strong> means that both reach the same decision (both for jH<sub>A</sub> or both not). ",
+                            "Dashed line: BF = &tau;. Boxes: median and quartiles. Darker colours: larger N. ",
+                            "Compressed axis: large absolute values take less room (the marks show the actual Bayes factors)."),
                      test_txt, format(s$alpha), if (s$bonferroni) ", Bonferroni correction" else "", format(s$tau))))
   })
 
@@ -6403,9 +6444,7 @@ server <- function(input, output, session) {
     data.frame(`Violated (m)` = r$m, `True theta of violated` = ifelse(is.na(r$theta_v), "-", formatC(r$theta_v, format = "f", digits = 2)),
                N = r$n, `Median log10 BF` = round(r$median_log10, 2),
                `P(BF > tau)` = signif(r$p_bf, 3), `P(test significant)` = signif(r$p_test, 3),
-               `P(agreement)` = signif(r$agree, 3), `P(disagreement)` = signif(r$disagree, 3),
-               `P(BF yes, test no)` = signif(r$bf_only, 3), `P(test yes, BF no)` = signif(r$test_only, 3),
-               check.names = FALSE)
+               `P(agreement)` = signif(r$agree, 3), check.names = FALSE)
   })
   output$vi_table <- renderTable({ vi_table() }, digits = 4, striped = TRUE, spacing = "xs")
   output$vi_table_ui <- renderUI({

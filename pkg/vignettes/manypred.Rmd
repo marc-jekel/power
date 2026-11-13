@@ -170,15 +170,17 @@ only with larger samples does the evidence turn against it.
 plot(v)
 ```
 
-Each block shows one number of violated predictions. In the left panel every row
-is one sample size (darker is larger), grouped by $\theta_v$; the dashed line is
-the threshold $\tau = 10$. The right panel gives the probability that the
-Bayes factor and the frequentist test **disagree**: the Bayes factor exceeds $\tau$
-but not all tests are significant (`bf_only`), or all tests are significant but
-the Bayes factor does not exceed $\tau$ (`test_only`). `agree` is the
-probability that both reach the same decision. `plot(v, show = "agree")` shows
-the agreement instead, `plot(v, show = "bf_only")` only the first kind of
-disagreement, the one used in the manuscript.
+Each block shows one number of violated predictions; all violated predictions in a scenario
+share the same $\theta_v$, and every combination of `m`, `theta_v` and `n` is one scenario. In
+the left panel every row is one sample size (darker is larger), grouped by $\theta_v$; the dashed
+line is the threshold $\tau = 10$. The horizontal axis is compressed for large absolute values
+(`plot(v, axis = "full")` draws the plain log10 axis); the marks show the actual Bayes factors.
+The right panel gives the probability that the Bayes factor and the frequentist test **agree**,
+that is, reach the same decision: both decide for $jH_A$ (the Bayes factor exceeds $\tau$ and all
+tests are significant) or neither does. `plot(v, show = "disagree")` shows the probability that they
+disagree instead, and `plot(v, show = "bf_only")` only the kind of disagreement used in the
+manuscript: the Bayes factor exceeds $\tau$ although not all tests are significant. The data frame
+has all of these as columns (`agree`, `disagree`, `bf_only`, `test_only`).
 
 The same function handles the two-group design (`design = "two_group"`; then
 `theta_v` is the true difference between the groups), several values of `m`,

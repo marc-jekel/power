@@ -4,14 +4,24 @@
 \alias{plot.manypred_violations}
 \title{Plot violated predictions}
 \usage{
-\method{plot}{manypred_violations}(x, show = c("disagree", "agree", "bf_only"), ...)
+\method{plot}{manypred_violations}(
+  x,
+  show = c("agree", "disagree", "bf_only"),
+  axis = c("compressed", "full"),
+  ...
+)
 }
 \arguments{
 \item{x}{A \code{manypred_violations} object from \code{\link[=violated_predictions]{violated_predictions()}}.}
 
-\item{show}{What the right panel shows: \code{"disagree"} (default; the test and
-the Bayes factor decide differently), \code{"agree"} (same decision) or
+\item{show}{What the right panel shows: \code{"agree"} (default; the test and the
+Bayes factor decide the same), \code{"disagree"} (they decide differently) or
 \code{"bf_only"} (the Bayes factor supports \code{jH_A}, the test does not).}
+
+\item{axis}{\code{"compressed"} (default) or \code{"full"}. The compressed horizontal axis
+gives large absolute values of \verb{log10 BF} little room, so that the region around
+\code{BF = 1} stays readable; the marks always show the actual Bayes factors. \code{"full"}
+is the plain log10 scale.}
 
 \item{...}{Not used.}
 }
