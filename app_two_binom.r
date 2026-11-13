@@ -559,6 +559,10 @@ share_css <- r"---(
 .vi-grid label.control-label { font-size: 12.5px; font-weight: 600; color: #334155; min-height: 1.5em; display: block; line-height: 1.25; margin-bottom: 3px; }
 .vi-grid .form-control { font-size: 13px; padding: 4px 8px; height: 32px; }
 .vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
+.vi-busy { display: none; align-items: center; gap: 10px; margin: 6px 0; padding: 8px 12px; border-radius: 6px; background: #eff6ff; color: #1e3a8a; font-size: 13px; border: 1px solid #bfdbfe; }
+.vi-busy.on { display: flex; }
+.vi-spin { width: 16px; height: 16px; border: 2px solid #bfdbfe; border-top-color: #1e3a8a; border-radius: 50%; animation: vispin 0.8s linear infinite; }
+@keyframes vispin { to { transform: rotate(360deg); } }
 #vi_plotly { position: relative; min-height: 60px; }
 #vi_plotly.recalculating > * { opacity: 0.3; transition: opacity 0.2s; }
 #vi_plotly.recalculating { opacity: 1 !important; }
@@ -2712,12 +2716,12 @@ var ctx = overlay.getContext('2d');
       div(style = "max-width:1100px;",
         div(class = "vi-grid",
           numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
-          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)"), value = "3", placeholder = "e.g. 1, 3, 5"),
+          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "3", placeholder = "e.g. 1, 3, 5"),
           numericInput("vi_theta_c", HTML("True &theta; of control group"), value = 0.5, min = 0.001, max = 0.999, step = 0.01),
           numericInput("vi_theta_a", HTML("True &theta; of treatment group (correct)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
-          textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
+          textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)"), tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
           numericInput("vi_delta0", HTML("Cutoff &delta;<sub>0</sub> (H<sub>A</sub>: &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> &gt; &delta;<sub>0</sub>)"), value = 0, min = -0.99, max = 0.99, step = 0.01),
-          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
+          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
         ),
         div(class = "vi-help", style = "margin-top:2px;", HTML("Fields marked <b>(list)</b> take several values separated by commas; every combination is computed.")),
         uiOutput("vi_summary"),
@@ -2731,6 +2735,8 @@ var ctx = overlay.getContext('2d');
           conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm"))
         ),
         uiOutput("vi_note"),
+        div(id = "vi_busy", class = "vi-busy", div(class = "vi-spin"), span("Computing and drawing \u2026 this can take several seconds.")),
+        tags$script(HTML("$(document).on('shiny:busy', function(){ $('#vi_busy').addClass('on'); }).on('shiny:idle', function(){ $('#vi_busy').removeClass('on'); });")),
         plotlyOutput("vi_plotly", height = "auto"),
         uiOutput("vi_table_ui")
       )
@@ -3471,7 +3477,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
       nn <- sort(unique(d$n[idx])); d$y[idx] <- y0 + match(d$n[idx], nn) - 1
       centers <- c(centers, mean(unique(d$y[idx]))); glab <- c(glab, if (is.na(g)) "none" else formatC(g, format = "f", digits = 2))
-      y0 <- y0 + length(nn) + 0.9
+      y0 <- y0 + length(nn) + 1.1
     }
     left <- plot_ly()
     right <- plot_ly()
@@ -3481,11 +3487,12 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
                      d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
-      left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
+      left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c((if (one) 0.74 else 0.82) * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
                         fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
                         text = tip, hoverinfo = "text", showlegend = FALSE)
-      bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = d$y[i] - c(0.12, 0.12, 0.34, 0.34, 0.12, NA))
-      md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, d$y[i] - 0.12, d$y[i] - 0.34, NA)
+      bh <- 0.42 / length(mb); yt <- d$y[i] - 0.22 - (match(d$m[i], mb) - 1) * bh; yb <- yt - bh * (if (length(mb) > 1L) 0.8 else 0.9)     # box strip per m, clearly below the density
+      bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = c(yt, yt, yb, yb, yt, NA))
+      md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, yt, yb, NA)
       yd <- if (multi) d$y[i] + 0.6 - 0.8 * (match(d$m[i], mb) - 0.5) / length(mb) else d$y[i]       # one dot level per m within the row
       dots <- rbind(dots, data.frame(x = d$agree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
     }
