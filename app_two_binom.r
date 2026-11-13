@@ -561,6 +561,10 @@ share_css <- r"---(
 .vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
 .vi-actions .shiny-input-container { margin-bottom: 0; }
 .vi-actions .form-group { margin-bottom: 0; }
+.vi-options { display: flex; flex-wrap: wrap; gap: 2px 26px; margin: 0 0 10px; }
+.vi-opt { display: flex; align-items: center; gap: 8px; }
+.vi-opt .form-group, .vi-opt .shiny-input-container { margin-bottom: 0; }
+.vi-opt-label { font-size: 11.5px; font-weight: 700; color: #475569; }
 .vi-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 10px; }
 .vi-actions .btn { margin: 0; }
 @media (max-width: 900px) { .vi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -2712,11 +2716,22 @@ var ctx = overlay.getContext('2d');
         div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-          radioButtons("vi_axis", NULL,
-            choiceNames = list(tags$span("Compressed axis", style = "font-size:12.5px;"), tags$span("Full log10 axis", style = "font-size:12.5px;")),
-            choiceValues = list("compressed", "full"), selected = "compressed", inline = TRUE),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
+        ),
+        div(class = "vi-options",
+          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Layout"),
+            radioButtons("vi_layout", NULL,
+              choiceNames = list(tags$span("One block per m", style = "font-size:12.5px;"), tags$span("All in one plot (colour = m)", style = "font-size:12.5px;")),
+              choiceValues = list("blocks", "one"), selected = "blocks", inline = TRUE)),
+          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Horizontal axis"),
+            radioButtons("vi_axis", NULL,
+              choiceNames = list(tags$span("Compressed", style = "font-size:12.5px;"), tags$span("Full log10", style = "font-size:12.5px;")),
+              choiceValues = list("compressed", "full"), selected = "compressed", inline = TRUE)),
+          div(class = "vi-opt", tags$span(class = "vi-opt-label", "Scale"),
+            radioButtons("vi_xscale", NULL,
+              choiceNames = list(tags$span("Same in all blocks", style = "font-size:12.5px;"), tags$span("Own per block", style = "font-size:12.5px;")),
+              choiceValues = list("same", "separate"), selected = "same", inline = TRUE))
         ),
         uiOutput("vi_note"),
         plotOutput("vi_plot", height = "auto"),
@@ -3327,72 +3342,90 @@ violation_axis_breaks <- function(lims) {
   round(b)
 }
 
-make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, axis = "compressed") {
-  rows <- res$rows; ns <- sort(unique(rows$n))
-  pal <- stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
+# Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
+# "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
+# right: agreement / disagreement of the Bayes factor and the frequentist test.
+violation_plot_core <- function(rows, dens, show, tau, k, axis, x_scale, layout, y_lab) {
+  ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
+  one <- identical(layout, "one") && length(ms_all) > 1L
+  m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
+  pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
+    stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
   # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
   tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
-  xr_raw <- range(unlist(lapply(res$dens, function(d) range(d$x))), 0, log10(tau))
-  xr <- tx(xr_raw); xr <- xr + c(-0.04, 0.04) * diff(xr)
-  xb <- if (identical(axis, "full")) violation_axis_breaks(xr_raw) else violation_x_breaks(xr_raw, tx)
+  xinfo <- function(dl) {         # range and marks of the horizontal axis for a list of densities
+    r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
+    list(xr = r + c(-0.04, 0.04) * diff(r), xb = if (identical(axis, "full")) violation_axis_breaks(r_raw) else violation_x_breaks(r_raw, tx))
+  }
+  xall <- xinfo(dens)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
+  blocks <- if (one) list(ms_all) else as.list(ms_all)
   plots <- list(); heights <- numeric(0)
-  for (m in sort(unique(rows$m))) {
-    d <- rows[rows$m == m, , drop = FALSE]
-    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest theta_v
+  for (mb in blocks) {
+    d <- rows[rows$m %in% mb, , drop = FALSE]
+    xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
+    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest strength
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0)
     for (g in rev(groups)) {                                               # build from the bottom
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
-      idx <- idx[order(d$n[idx])]
-      d$y[idx] <- y0 + seq_along(idx) - 1
-      centers <- c(centers, mean(d$y[idx])); y0 <- y0 + length(idx) + 0.9
+      nn <- sort(unique(d$n[idx]))
+      d$y[idx] <- y0 + match(d$n[idx], nn) - 1
+      centers <- c(centers, mean(unique(d$y[idx]))); y0 <- y0 + length(nn) + 0.9
     }
     glab <- vapply(rev(groups), function(g) if (is.na(g)) "none" else formatC(g, format = "f", digits = 2), "")
+    d$m_f <- as.character(d$m); d$n_f <- as.character(d$n)
+    d$key <- if (one) d$m_f else d$n_f
     poly <- do.call(rbind, lapply(seq_len(nrow(d)), function(i) {
-      dd <- res$dens[[d$id[i]]]
-      data.frame(id = d$id[i], x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
-                 n_f = as.character(d$n[i]))
+      dd <- dens[[d$id[i]]]
+      data.frame(id = d$id[i], px = tx(c(dd$x, rev(dd$x))), py = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))), key = d$key[i])
     }))
-    d$n_f <- as.character(d$n)
+    M <- length(mb); bh <- 0.30 / M; jj <- match(d$m, mb)                   # box strips: one per m in the same row
+    d$ymax_b <- d$y - 0.12 - (jj - 1) * bh
+    d$ymin_b <- d$ymax_b - bh * (if (M > 1) 0.85 else 1)
     d$q25t <- tx(d$q25); d$q75t <- tx(d$q75); d$medt <- tx(d$median_log10)
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
-    d$grp <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
+    d$grp <- paste(ifelse(is.na(d$theta_v), "none", as.character(d$theta_v)), d$m)
     ylim <- c(-0.7, max(d$y) + 1.1)
+    ttl <- if (one) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
       ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
-      ggplot2::geom_polygon(data = poly, ggplot2::aes(x = x, y = y, group = id, fill = n_f, colour = n_f),
-                            alpha = 0.55, linewidth = 0.3) +
-      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = y - 0.42, ymax = y - 0.12),
-                         fill = "white", colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = y - 0.42, yend = y - 0.12),
+      ggplot2::geom_polygon(data = poly, ggplot2::aes(x = px, y = py, group = id, fill = key, colour = key),
+                            alpha = if (one) 0.42 else 0.55, linewidth = 0.3) +
+      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = ymin_b, ymax = ymax_b, colour = key),
+                         fill = "white", linewidth = if (one) 0.45 else 0.3, show.legend = FALSE) +
+      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = ymin_b, yend = ymax_b),
                             colour = "#1e293b", linewidth = 0.5) +
-      ggplot2::scale_fill_manual(values = pal, guide = "none") + ggplot2::scale_colour_manual(values = pal, guide = "none") +
-      ggplot2::scale_x_continuous(breaks = tx(xb), labels = violation_axis_labels(xb), limits = xr, expand = c(0, 0)) +
-      ggplot2::scale_y_continuous(breaks = d$y, labels = d$n, limits = ylim, expand = c(0, 0)) +
-      ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(k) ~ "joint predictions"), y = "Sample size per prediction (N)",
-                    title = sprintf("%d of %d predictions violated", m, k)) +
+      ggplot2::scale_fill_manual(values = pal, name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
+      ggplot2::scale_colour_manual(values = pal, guide = "none") +
+      ggplot2::scale_x_continuous(breaks = tx(xi$xb), labels = violation_axis_labels(xi$xb), limits = xi$xr, expand = c(0, 0)) +
+      ggplot2::scale_y_continuous(breaks = unique(d$y), labels = d$n[match(unique(d$y), d$y)], limits = ylim, expand = c(0, 0)) +
+      ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(k) ~ "joint predictions"), y = "Sample size per prediction (N)", title = ttl) +
       ggplot2::theme_minimal(base_size = 10) +
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
-                     plot.title = ggplot2::element_text(face = "bold", size = 10))
+                     plot.title = ggplot2::element_text(face = "bold", size = 10),
+                     legend.position = if (one) "bottom" else "none")
     right <- ggplot2::ggplot(d, ggplot2::aes(x = val, y = y)) +
-      ggplot2::geom_path(ggplot2::aes(group = grp), colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_point(ggplot2::aes(colour = n_f), size = 2.2, show.legend = FALSE) +
+      ggplot2::geom_path(ggplot2::aes(group = grp, colour = key), linewidth = 0.3, alpha = if (one) 0.8 else 1) +
+      ggplot2::geom_point(ggplot2::aes(colour = key), size = 2.2, show.legend = FALSE) +
       ggplot2::scale_colour_manual(values = pal) +
       ggplot2::scale_x_continuous(limits = c(-0.05, 1.05), breaks = c(0, 0.5, 1), labels = c("0", ".5", "1"), expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = centers, labels = glab, limits = ylim, expand = c(0, 0), position = "right") +
-      ggplot2::labs(x = show_lab, y = expression("True difference" ~ (theta[t] - theta[c]) ~ "of the violated predictions")) +
+      ggplot2::labs(x = show_lab, y = y_lab) +
       ggplot2::theme_minimal(base_size = 10) +
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
-                     axis.text.y.left = ggplot2::element_blank())
+                     axis.text.y.left = ggplot2::element_blank(), legend.position = "none")
     plots[[length(plots) + 1L]] <- patchwork::wrap_plots(left, right, nrow = 1, widths = c(4.4, 1))
-    heights <- c(heights, max(d$y) + 3.2)
+    heights <- c(heights, max(d$y) + 3.2 + (if (one) 1.2 else 0))
   }
-  list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * 0.27 + 0.2)
+  list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * (if (one) 0.36 else 0.27) + 0.2)
 }
 
+make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, axis = "compressed", x_scale = "same", layout = "blocks") {
+  violation_plot_core(res$rows, res$dens, show, tau, k, axis, x_scale, layout, expression("True difference" ~ (theta[t] - theta[c]) ~ "of the violated predictions"))
+}
 
 # Functions that must be exported to PSOCK workers on Windows.
 .worker_fns <- c(
@@ -6423,6 +6456,8 @@ server <- function(input, output, session) {
         nf_max_n            = input$nf_max_n,
         main_tabs           = input$main_tabs,
         vi_axis             = input$vi_axis,
+        vi_xscale           = input$vi_xscale,
+        vi_layout           = input$vi_layout,
         vi_k                = input$vi_k,
         vi_theta_c          = input$vi_theta_c,
         vi_theta_a          = input$vi_theta_a,
@@ -6514,6 +6549,8 @@ server <- function(input, output, session) {
     if (!is.null(inp$vi_diff_v)) updateTextInput(session, "vi_diff_v", value = as.character(inp$vi_diff_v))
     if (!is.null(inp$vi_n)) updateTextInput(session, "vi_n", value = as.character(inp$vi_n))
     if (!is.null(inp$vi_axis)) updateRadioButtons(session, "vi_axis", selected = inp$vi_axis)
+    if (!is.null(inp$vi_xscale)) updateRadioButtons(session, "vi_xscale", selected = inp$vi_xscale)
+    if (!is.null(inp$vi_layout)) updateRadioButtons(session, "vi_layout", selected = inp$vi_layout)
     if (!is.null(inp$main_tabs) && inp$main_tabs %in% share_tab_ids) bslib::nav_select("main_tabs", inp$main_tabs, session = session)
     if (identical(inp$main_tabs, "violations")) shinyjs::delay(2500, shinyjs::click("vi_run"))
   }
@@ -6527,7 +6564,7 @@ server <- function(input, output, session) {
 
   # ── Share link + QR code ────────────────────────────────────────────
   # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
-  share_input_ids <- c("vi_axis", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "w_tol_exp", "conv_h", "quad_G", "de_sort_by", "de_sort_dir", "de_nc_global", "de_nt_global", "set_all_p_ctrl", "set_all_p_exp", "set_all_h1_relation", "set_all_h1_ref", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "main_tabs")
+  share_input_ids <- c("vi_axis", "vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "w_tol_exp", "conv_h", "quad_G", "de_sort_by", "de_sort_dir", "de_nc_global", "de_nt_global", "set_all_p_ctrl", "set_all_p_exp", "set_all_h1_relation", "set_all_h1_ref", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "vi_k", "vi_theta_c", "vi_theta_a", "vi_delta0", "vi_m", "vi_diff_v", "vi_n", "main_tabs")
   share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
   share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
   share_url <- function() {
@@ -6658,7 +6695,8 @@ server <- function(input, output, session) {
 
   vi_fig <- reactive({
     res <- vi_res(); req(res)
-    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k, axis = input$vi_axis %||% "compressed")
+    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k, axis = input$vi_axis %||% "compressed",
+                         x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
 
   output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {

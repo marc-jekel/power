@@ -307,6 +307,12 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #'   gives large absolute values of `log10 BF` little room, so that the region around
 #'   `BF = 1` stays readable; the marks always show the actual Bayes factors. `"full"`
 #'   is the plain log10 scale.
+#' @param layout `"blocks"` (default): one block per number of violated predictions `m`
+#'   (colour = sample size); `"one"`: all `m` in a single plot (colour = `m`, the sample sizes
+#'   are the rows).
+#' @param x_scale `"same"` (default): all blocks share one horizontal axis, so that they
+#'   are comparable; `"separate"`: every block (number of violated predictions) gets its
+#'   own axis range, which uses the space better when the blocks differ a lot.
 #' @param ... Not used.
 #' @return A `ggplot` object (a patchwork). Needs the ggplot2, ggtext and
 #'   patchwork packages.
@@ -317,74 +323,93 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #' }
 #' @export
 plot.manypred_violations <- function(x, show = c("agree", "disagree", "bf_only"),
-                                     axis = c("compressed", "full"), ...) {
+                                     axis = c("compressed", "full"), x_scale = c("same", "separate"),
+                                     layout = c("blocks", "one"), ...) {
   need_ggplot2()
   if (!requireNamespace("patchwork", quietly = TRUE)) {
     stop("This plot needs the patchwork package: install.packages(\"patchwork\").", call. = FALSE)
   }
   show <- match.arg(show)
   axis <- match.arg(axis)
+  x_scale <- match.arg(x_scale)
+  layout <- match.arg(layout)
   s <- attr(x, "settings"); dens <- attr(x, "dens")
   rows <- as.data.frame(x); rows$id <- seq_len(nrow(rows))
-  ns <- sort(unique(rows$n))
-  pal <- stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
-  tau <- s$tau
-  # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
-  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
-  xr_raw <- range(unlist(lapply(dens, function(d) range(d$x))), 0, log10(tau))
-  xr <- tx(xr_raw); xr <- xr + c(-0.04, 0.04) * diff(xr)
-  xb <- if (identical(axis, "full")) viol_axis_breaks(xr_raw) else viol_x_breaks(xr_raw, tx)
-  show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
   y_lab <- if (s$design == "one_group") {
     expression("True" ~ theta ~ "of the violated predictions")
   } else {
     expression("True difference" ~ (theta[t] - theta[c]) ~ "of the violated predictions")
   }
+  viol_plot_core(rows, dens, show, s$tau, s$k, axis, x_scale, layout, y_lab)$plot
+}
+
+# Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
+# "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
+# right: agreement / disagreement of the Bayes factor and the frequentist test.
+viol_plot_core <- function(rows, dens, show, tau, k, axis, x_scale, layout, y_lab) {
+  ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
+  one <- identical(layout, "one") && length(ms_all) > 1L
+  m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
+  pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
+    stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
+  # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
+  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
+  xinfo <- function(dl) {         # range and marks of the horizontal axis for a list of densities
+    r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
+    list(xr = r + c(-0.04, 0.04) * diff(r), xb = if (identical(axis, "full")) viol_axis_breaks(r_raw) else viol_x_breaks(r_raw, tx))
+  }
+  xall <- xinfo(dens)
+  show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
+  blocks <- if (one) list(ms_all) else as.list(ms_all)
   plots <- list(); heights <- numeric(0)
-  for (mi in sort(unique(rows$m))) {
-    d <- rows[rows$m == mi, , drop = FALSE]
-    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)
+  for (mb in blocks) {
+    d <- rows[rows$m %in% mb, , drop = FALSE]
+    xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
+    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest strength
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0)
-    for (g in rev(groups)) {
+    for (g in rev(groups)) {                                               # build from the bottom
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
-      idx <- idx[order(d$n[idx])]
-      d$y[idx] <- y0 + seq_along(idx) - 1
-      centers <- c(centers, mean(d$y[idx])); y0 <- y0 + length(idx) + 0.9
+      nn <- sort(unique(d$n[idx]))
+      d$y[idx] <- y0 + match(d$n[idx], nn) - 1
+      centers <- c(centers, mean(unique(d$y[idx]))); y0 <- y0 + length(nn) + 0.9
     }
     glab <- vapply(rev(groups), function(g) if (is.na(g)) "none" else formatC(g, format = "f", digits = 2), "")
+    d$m_f <- as.character(d$m); d$n_f <- as.character(d$n)
+    d$key <- if (one) d$m_f else d$n_f
     poly <- do.call(rbind, lapply(seq_len(nrow(d)), function(i) {
       dd <- dens[[d$id[i]]]
-      data.frame(id = d$id[i], px = tx(c(dd$x, rev(dd$x))), py = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
-                 n_f = as.character(d$n[i]))
+      data.frame(id = d$id[i], px = tx(c(dd$x, rev(dd$x))), py = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))), key = d$key[i])
     }))
-    d$n_f <- as.character(d$n)
+    M <- length(mb); bh <- 0.30 / M; jj <- match(d$m, mb)                   # box strips: one per m in the same row
+    d$ymax_b <- d$y - 0.12 - (jj - 1) * bh
+    d$ymin_b <- d$ymax_b - bh * (if (M > 1) 0.85 else 1)
     d$q25t <- tx(d$q25); d$q75t <- tx(d$q75); d$medt <- tx(d$median_log10)
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
-    d$grp <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
+    d$grp <- paste(ifelse(is.na(d$theta_v), "none", as.character(d$theta_v)), d$m)
     ylim <- c(-0.7, max(d$y) + 1.1)
+    ttl <- if (one) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
       ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
-      ggplot2::geom_polygon(data = poly, ggplot2::aes(x = px, y = py, group = id, fill = n_f, colour = n_f),
-                            alpha = 0.55, linewidth = 0.3) +
-      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = y - 0.42, ymax = y - 0.12),
-                         fill = "white", colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = y - 0.42, yend = y - 0.12),
+      ggplot2::geom_polygon(data = poly, ggplot2::aes(x = px, y = py, group = id, fill = key, colour = key),
+                            alpha = if (one) 0.42 else 0.55, linewidth = 0.3) +
+      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = ymin_b, ymax = ymax_b, colour = key),
+                         fill = "white", linewidth = if (one) 0.45 else 0.3, show.legend = FALSE) +
+      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = ymin_b, yend = ymax_b),
                             colour = "#1e293b", linewidth = 0.5) +
-      ggplot2::scale_fill_manual(values = pal, guide = "none") +
+      ggplot2::scale_fill_manual(values = pal, name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
       ggplot2::scale_colour_manual(values = pal, guide = "none") +
-      ggplot2::scale_x_continuous(breaks = tx(xb), labels = viol_axis_labels(xb), limits = xr, expand = c(0, 0)) +
-      ggplot2::scale_y_continuous(breaks = d$y, labels = d$n, limits = ylim, expand = c(0, 0)) +
-      ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(s$k) ~ "joint predictions"),
-                    y = "Sample size per prediction (N)",
-                    title = sprintf("%d of %d predictions violated", mi, s$k)) +
+      ggplot2::scale_x_continuous(breaks = tx(xi$xb), labels = viol_axis_labels(xi$xb), limits = xi$xr, expand = c(0, 0)) +
+      ggplot2::scale_y_continuous(breaks = unique(d$y), labels = d$n[match(unique(d$y), d$y)], limits = ylim, expand = c(0, 0)) +
+      ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(k) ~ "joint predictions"), y = "Sample size per prediction (N)", title = ttl) +
       ggplot2::theme_minimal(base_size = 10) +
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
-                     plot.title = ggplot2::element_text(face = "bold", size = 10))
+                     plot.title = ggplot2::element_text(face = "bold", size = 10),
+                     legend.position = if (one) "bottom" else "none")
     right <- ggplot2::ggplot(d, ggplot2::aes(x = val, y = y)) +
-      ggplot2::geom_path(ggplot2::aes(group = grp), colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_point(ggplot2::aes(colour = n_f), size = 2.2, show.legend = FALSE) +
+      ggplot2::geom_path(ggplot2::aes(group = grp, colour = key), linewidth = 0.3, alpha = if (one) 0.8 else 1) +
+      ggplot2::geom_point(ggplot2::aes(colour = key), size = 2.2, show.legend = FALSE) +
       ggplot2::scale_colour_manual(values = pal) +
       ggplot2::scale_x_continuous(limits = c(-0.05, 1.05), breaks = c(0, 0.5, 1), labels = c("0", ".5", "1"), expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = centers, labels = glab, limits = ylim, expand = c(0, 0), position = "right") +
@@ -392,14 +417,13 @@ plot.manypred_violations <- function(x, show = c("agree", "disagree", "bf_only")
       ggplot2::theme_minimal(base_size = 10) +
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
-                     axis.text.y.left = ggplot2::element_blank())
+                     axis.text.y.left = ggplot2::element_blank(), legend.position = "none")
     plots[[length(plots) + 1L]] <- patchwork::wrap_plots(left, right, nrow = 1, widths = c(4.4, 1))
-    heights <- c(heights, max(d$y) + 3.2)
+    heights <- c(heights, max(d$y) + 3.2 + (if (one) 1.2 else 0))
   }
-  patchwork::wrap_plots(plots, ncol = 1, heights = heights)
+  list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * (if (one) 0.36 else 0.27) + 0.2)
 }
 
-# x axis labels 10^v (1 for v = 0), one style throughout
 # x-axis marks (log10 BF values) for the compressed axis: keep the marks apart and always include 0
 viol_x_breaks <- function(raw_range, tx) {
   cand <- sort(unique(c(0, outer(c(-1, 1), c(1, 2, 5) %o% 10^(0:4)))))
@@ -417,4 +441,4 @@ viol_axis_breaks <- function(lims) {
   round(b)
 }
 
-globalVariables(c("px", "py", "val", "y", "q25", "q75", "median_log10", "n_f", "grp", "id"))
+globalVariables(c("px", "py", "val", "y", "q25", "q75", "median_log10", "n_f", "grp", "id", "key", "q25t", "q75t", "medt", "ymin_b", "ymax_b"))
