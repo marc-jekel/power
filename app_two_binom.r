@@ -6777,11 +6777,11 @@ server <- function(input, output, session) {
                 rule = input$conv_rule, bonferroni = isTRUE(input$use_bonferroni), eps = input$h1_wiggle,
                 h = safe_num(suppressWarnings(as.numeric(input$conv_h)), 0.01),
                 w_tol = 10 ^ safe_num(suppressWarnings(as.numeric(input$w_tol_exp)), -12), G = qg)
-    withProgress(message = "Computing scenarios", value = 0, {
-      res <- run_violation_grid(ms = sort(ms), diffs_v = dv, ns = sort(ns), ks = ks, theta_c = th_c, theta_a = th_a,
+    res <- local({
+      run_violation_grid(ms = sort(ms), diffs_v = dv, ns = sort(ns), ks = ks, theta_c = th_c, theta_a = th_a,
                                 delta0 = d0, eps = set$eps, alpha = set$alpha, bonferroni = set$bonferroni,
                                 rule = set$rule, tau = set$tau, h = set$h, w_tol = set$w_tol, G = set$G,
-                                progress = function(i, n) setProgress(i / n))
+                                progress = NULL)
     })
     res$set <- set
     vi_res(res)

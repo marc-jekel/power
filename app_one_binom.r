@@ -6527,10 +6527,10 @@ server <- function(input, output, session) {
     set <- list(theta_a = th_a, theta0 = th0, tau = input$bf_threshold, alpha = input$alpha,
                 rule = input$conv_rule, bonferroni = isTRUE(input$use_bonferroni), eps = input$h1_wiggle,
                 h = safe_num(suppressWarnings(as.numeric(input$conv_h)), 0.01))
-    withProgress(message = "Computing scenarios", value = 0, {
-      res <- run_violation_grid(ms = sort(ms), thetas_v = tv, ns = sort(ns), ks = ks, theta_a = th_a, theta0 = th0,
+    res <- local({
+      run_violation_grid(ms = sort(ms), thetas_v = tv, ns = sort(ns), ks = ks, theta_a = th_a, theta0 = th0,
                                 eps = set$eps, alpha = set$alpha, bonferroni = set$bonferroni, rule = set$rule,
-                                tau = set$tau, h = set$h, progress = function(i, n) setProgress(i / n))
+                                tau = set$tau, h = set$h, progress = NULL)
     })
     res$set <- set
     vi_res(res)
