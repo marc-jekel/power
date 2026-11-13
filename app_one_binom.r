@@ -2510,12 +2510,13 @@ if (window.Shiny) {
       div(style = "max-width:1100px;",
         div(class = "vi-grid",
           numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
-          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m"), value = "3", placeholder = "e.g. 1, 3, 5"),
+          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)"), value = "3", placeholder = "e.g. 1, 3, 5"),
           numericInput("vi_theta_a", HTML("True &theta; of correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
-          textInput("vi_theta_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True &theta; of violated predictions")), value = "0.20, 0.30, 0.40, 0.45", placeholder = "e.g. 0.2, 0.4"),
+          textInput("vi_theta_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True &theta; of violated predictions (list)")), value = "0.20, 0.30, 0.40, 0.45", placeholder = "e.g. 0.2, 0.4"),
           numericInput("vi_theta0", HTML("Threshold &theta;<sub>0</sub> (H<sub>A</sub>: &theta; &gt; &theta;<sub>0</sub>)"), value = 0.5, min = 0.01, max = 0.99, step = 0.01),
-          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per prediction"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
+          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per prediction (list)"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
         ),
+        div(class = "vi-help", style = "margin-top:2px;", HTML("Fields marked <b>(list)</b> take several values separated by commas; every combination is computed.")),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
