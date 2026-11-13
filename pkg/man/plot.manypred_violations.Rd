@@ -7,7 +7,6 @@
 \method{plot}{manypred_violations}(
   x,
   show = c("agree", "disagree", "bf_only"),
-  axis = c("compressed", "full"),
   x_scale = c("same", "separate"),
   layout = c("blocks", "one"),
   ...
@@ -20,18 +19,9 @@
 Bayes factor decide the same), \code{"disagree"} (they decide differently) or
 \code{"bf_only"} (the Bayes factor supports \code{jH_A}, the test does not).}
 
-\item{axis}{\code{"compressed"} (default) or \code{"full"}. The compressed horizontal axis
-gives large absolute values of \verb{log10 BF} little room, so that the region around
-\code{BF = 1} stays readable; the marks always show the actual Bayes factors. \code{"full"}
-is the plain log10 scale.}
-
 \item{x_scale}{\code{"same"} (default): all blocks share one horizontal axis, so that they
 are comparable; \code{"separate"}: every block (number of violated predictions) gets its
 own axis range, which uses the space better when the blocks differ a lot.}
-
-\item{layout}{\code{"blocks"} (default): one block per number of violated predictions \code{m}
-(colour = sample size); \code{"one"}: all \code{m} in a single plot (colour = \code{m}, the sample sizes
-are the rows).}
 
 \item{...}{Not used.}
 }
