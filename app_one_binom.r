@@ -2523,11 +2523,13 @@ if (window.Shiny) {
           selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
           conditionalPanel(condition = "input.vi_layout !== 'one'",
             selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
+          checkboxInput("vi_interactive", "Interactive (Plotly)", value = FALSE, width = "auto"),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
         ),
         uiOutput("vi_note"),
-        plotOutput("vi_plot", height = "auto"),
+        conditionalPanel(condition = "!input.vi_interactive", plotOutput("vi_plot", height = "auto")),
+        conditionalPanel(condition = "input.vi_interactive", plotlyOutput("vi_plotly", height = "auto")),
         uiOutput("vi_table_ui")
       )
     ),
@@ -3160,6 +3162,76 @@ violation_plot_core <- function(rows, dens, show, tau, x_scale, layout, y_lab) {
 
 make_violation_plot <- function(res, show = "agree", tau = 10, x_scale = "same", layout = "blocks") {
   violation_plot_core(res$rows, res$dens, show, tau, x_scale, layout, expression(paste("True ", theta, " of the violated predictions")))
+}
+
+# Interactive (Plotly) version of the same figure: hover shows the numbers behind every violin.
+make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blocks", strength_lab = "True θ of violated") {
+  rows <- res$rows; dens <- res$dens
+  tx <- function(v) sign(v) * abs(v)^0.4
+  xinfo <- function(dl) {
+    r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
+    list(xr = r + c(-0.04, 0.04) * diff(r), xb = violation_x_breaks(r_raw, tx))
+  }
+  xall <- xinfo(dens)
+  ms_all <- sort(unique(rows$m)); ns <- sort(unique(rows$n))
+  one <- identical(layout, "one") && length(ms_all) > 1L
+  m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
+  pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
+    stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
+  blocks <- list()
+  for (kk in sort(unique(rows$k))) {
+    mk <- sort(unique(rows$m[rows$k == kk]))
+    if (one && length(mk) > 1L) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mk)
+    else for (mm in mk) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mm)
+  }
+  panels <- list(); heights <- numeric(0)
+  for (blk in blocks) {
+    mb <- blk$ms; k <- blk$k; multi <- length(mb) > 1L
+    d <- rows[rows$k == k & rows$m %in% mb, , drop = FALSE]
+    xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
+    groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)
+    d$y <- NA_real_; y0 <- 0; centers <- numeric(0); glab <- character(0)
+    for (g in rev(groups)) {
+      idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
+      nn <- sort(unique(d$n[idx])); d$y[idx] <- y0 + match(d$n[idx], nn) - 1
+      centers <- c(centers, mean(unique(d$y[idx]))); glab <- c(glab, if (is.na(g)) "none" else formatC(g, format = "f", digits = 2))
+      y0 <- y0 + length(nn) + 0.9
+    }
+    left <- plot_ly()
+    right <- plot_ly()
+    for (i in seq_len(nrow(d))) {
+      dd <- dens[[d$id[i]]]; key <- if (one) as.character(d$m[i]) else as.character(d$n[i]); col <- pal[[key]]
+      tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
+                     d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
+                     d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
+      left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
+                        fill = "toself", fillcolor = adjustcolor(col, 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
+                        text = tip, hoverinfo = "text", showlegend = FALSE)
+      left <- add_trace(left, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i])), y = d$y[i] - c(0.12, 0.12, 0.34, 0.34, 0.12),
+                        type = "scatter", mode = "lines", line = list(color = col, width = 1), hoverinfo = "none", showlegend = FALSE)
+      left <- add_trace(left, x = rep(tx(d$median_log10[i]), 2), y = d$y[i] - c(0.12, 0.34), type = "scatter", mode = "lines",
+                        line = list(color = "#1e293b", width = 2), hoverinfo = "none", showlegend = FALSE)
+      right <- add_trace(right, x = d$agree[i], y = d$y[i], type = "scatter", mode = "markers", marker = list(color = col, size = 8),
+                         text = tip, hoverinfo = "text", showlegend = FALSE)
+    }
+    ttl <- if (multi) sprintf("<b>All numbers of violated predictions (k = %d)</b>", k) else sprintf("<b>%d of %d predictions violated</b>", mb, k)
+    if (multi) for (mm in mb) left <- add_trace(left, x = NA, y = NA, type = "scatter", mode = "markers", marker = list(color = pal[[as.character(mm)]], size = 9),
+                                                name = sprintf("m = %d", mm), showlegend = TRUE)
+    ylim <- c(-0.7, max(d$y) + 1.1)
+    left <- layout(left, title = list(text = ttl, x = 0, font = list(size = 13)),
+      xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
+                   title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = unique(d$y), ticktext = d$n[match(unique(d$y), d$y)], title = "Sample size per prediction (N)", showgrid = FALSE, showline = TRUE, mirror = TRUE),
+      shapes = list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))),
+      legend = list(orientation = "h", y = -0.25))
+    right <- layout(right, xaxis = list(range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
+    panels[[length(panels) + 1L]] <- subplot(left, right, widths = c(0.8, 0.2), titleX = TRUE, titleY = TRUE, margin = 0.04)
+    heights <- c(heights, max(d$y) + 3.2 + (if (multi) 1.2 else 0))
+  }
+  p <- subplot(rev(panels), nrows = length(panels), heights = rev(heights) / sum(heights), margin = 0.02, titleX = TRUE, titleY = TRUE)
+  config(layout(p, height = round(sum(heights) * 30 + 40), margin = list(l = 60, r = 60, t = 40, b = 40), hovermode = "closest",
+                font = list(size = 11), showlegend = any(vapply(blocks, function(b) length(b$ms) > 1L, TRUE))), displaylogo = FALSE)
 }
 
 # Functions that must be exported to PSOCK workers on Windows.
@@ -6323,7 +6395,7 @@ server <- function(input, output, session) {
 
   # ── Share link + QR code ────────────────────────────────────────────
   # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
-  share_input_ids <- c("vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "main_tabs")
+  share_input_ids <- c("vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_interactive", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "main_tabs")
   share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
   share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
   share_url <- function() {
@@ -6449,6 +6521,11 @@ server <- function(input, output, session) {
     res <- vi_res(); req(res)
     make_violation_plot(res, show = "agree", tau = res$set$tau,
                          x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
+  })
+
+  output$vi_plotly <- renderPlotly({
+    res <- vi_res(); req(res, isTRUE(input$vi_interactive))
+    make_violation_plotly(res, tau = res$set$tau, x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
 
   output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {
