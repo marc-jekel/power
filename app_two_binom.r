@@ -566,8 +566,7 @@ share_css <- r"---(
 #vi_plotly { position: relative; min-height: 60px; }
 #vi_plotly.recalculating > * { opacity: 0.3; transition: opacity 0.2s; }
 #vi_plotly.recalculating { opacity: 1 !important; }
-#vi_plotly.recalculating::before { content: "Rendering plot \2026"; position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-  z-index: 5; background: #1e3a8a; color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 13px; opacity: 1; }
+
 .vi-actions .shiny-input-container { margin-bottom: 0; }
 .vi-actions .form-group { margin-bottom: 0; }
 .vi-display .form-group { margin-bottom: 4px; }
@@ -2735,8 +2734,8 @@ var ctx = overlay.getContext('2d');
           conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm"))
         ),
         uiOutput("vi_note"),
-        div(id = "vi_busy", class = "vi-busy", div(class = "vi-spin"), span("Computing and drawing \u2026 this can take several seconds.")),
-        tags$script(HTML("$(document).on('shiny:busy', function(){ $('#vi_busy').addClass('on'); }).on('shiny:idle', function(){ $('#vi_busy').removeClass('on'); });")),
+        div(id = "vi_busy", class = "vi-busy", div(class = "vi-spin"), span(id = "vi_busy_txt", "Drawing \u2026")),
+        tags$script(HTML("var viComputing = false; $(document).on('click', '#vi_run', function(){ viComputing = true; }).on('shiny:busy', function(){ $('#vi_busy_txt').text(viComputing ? 'Computing and drawing \u2026 this can take several seconds.' : 'Drawing \u2026'); $('#vi_busy').addClass('on'); }).on('shiny:idle', function(){ viComputing = false; $('#vi_busy').removeClass('on'); });")),
         plotlyOutput("vi_plotly", height = "auto"),
         uiOutput("vi_table_ui")
       )
@@ -3487,7 +3486,8 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
                      d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
-      left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c((if (one) 0.74 else 0.82) * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
+      off <- if (multi) 0.26 * (match(d$m[i], mb) - 1) else 0; hf <- if (multi) 0.58 else 0.82      # ridges of different m sit in their own lane
+      left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + off + c(hf * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
                         fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
                         text = tip, hoverinfo = "text", showlegend = FALSE)
       bh <- 0.42 / length(mb); yt <- d$y[i] - 0.22 - (match(d$m[i], mb) - 1) * bh; yb <- yt - bh * (if (length(mb) > 1L) 0.8 else 0.9)     # box strip per m, clearly below the density
