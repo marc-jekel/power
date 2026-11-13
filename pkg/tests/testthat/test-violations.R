@@ -97,3 +97,12 @@ test_that("selecting rows keeps the densities, selecting columns gives a plain d
   expect_false(inherits(cols, "manypred_violations"))
   expect_output(print(cols), "theta_v|m")
 })
+
+test_that("k can be a list: one block per k, combinations with m > k are skipped", {
+  v <- violated_predictions(n = 50, k = c(5, 10), m = c(0, 3, 8), theta_v = 0.3)
+  expect_equal(sort(unique(v$k)), c(5L, 10L))
+  expect_false(any(v$k == 5 & v$m == 8))
+  expect_true(any(v$k == 10 & v$m == 8))
+  expect_s3_class(plot(v), "ggplot")
+  expect_error(violated_predictions(n = 50, k = 1, m = 0), "at least 2")
+})

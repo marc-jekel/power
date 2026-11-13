@@ -29,7 +29,8 @@ violated_predictions(
 \item{n}{Sample size per prediction (per group in the two-group design); a
 vector of whole numbers.}
 
-\item{k}{Number of joint predictions; a single whole number of at least 2.}
+\item{k}{Number of joint predictions; one or several whole numbers of at least 2 (one block per \code{k}).
+Combinations with \code{m > k} are skipped.}
 
 \item{m}{Number of violated predictions; a vector of whole numbers between 0
 and \code{k}. With \code{m = 0} the theory is fully correct (the \code{theta_v} column is

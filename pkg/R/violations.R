@@ -32,7 +32,8 @@
 #' @inheritParams power_grid
 #' @param n Sample size per prediction (per group in the two-group design); a
 #'   vector of whole numbers.
-#' @param k Number of joint predictions; a single whole number of at least 2.
+#' @param k Number of joint predictions; one or several whole numbers of at least 2 (one block per `k`).
+#'   Combinations with `m > k` are skipped.
 #' @param m Number of violated predictions; a vector of whole numbers between 0
 #'   and `k`. With `m = 0` the theory is fully correct (the `theta_v` column is
 #'   then `NA`).
@@ -70,10 +71,10 @@ violated_predictions <- function(n, k, m, theta_v,
   design <- match.arg(design)
   rule <- match.arg(rule)
   check_whole(n, "n")
-  if (!is.numeric(k) || length(k) != 1L || is.na(k) || k != round(k) || k < 2) {
-    stop("`k` must be a single whole number of at least 2.", call. = FALSE)
+  if (!is.numeric(k) || length(k) < 1L || anyNA(k) || any(k != round(k)) || any(k < 2)) {
+    stop("`k` must be whole numbers of at least 2.", call. = FALSE)
   }
-  if (!is.numeric(m) || length(m) < 1L || anyNA(m) || any(m != round(m)) || any(m < 0 | m > k)) {
+  if (!is.numeric(m) || length(m) < 1L || anyNA(m) || any(m != round(m)) || any(m < 0 | m > max(k))) {
     stop("`m` must be whole numbers between 0 and `k`.", call. = FALSE)
   }
   check_scalar(alpha, "alpha", lower = 0, upper = 1)
@@ -109,19 +110,20 @@ violated_predictions <- function(n, k, m, theta_v,
     }
   }
 
-  grid <- do.call(rbind, lapply(sort(unique(as.integer(m))), function(mi) {
+  ks <- sort(unique(as.integer(k)))
+  grid <- do.call(rbind, lapply(ks, function(ki) do.call(rbind, lapply(sort(unique(as.integer(m)))[sort(unique(as.integer(m))) <= ki], function(mi) {
     tv <- if (mi == 0L) NA_real_ else unique(theta_v)
-    expand.grid(m = mi, theta_v = tv, n = sort(unique(as.integer(n))), KEEP.OUT.ATTRS = FALSE)
-  }))
+    expand.grid(k = ki, m = mi, theta_v = tv, n = sort(unique(as.integer(n))), KEEP.OUT.ATTRS = FALSE)
+  }))))
   rows <- vector("list", nrow(grid)); dens <- vector("list", nrow(grid))
   cache <- new.env(parent = emptyenv())       # outcomes per (n, true parameter) are shared by all scenarios
   for (i in seq_len(nrow(grid))) {
     g <- grid[i, ]
-    sc <- viol_scenario(design, n = g$n, k = as.integer(k), m = g$m, theta_v = g$theta_v,
+    sc <- viol_scenario(design, n = g$n, k = g$k, m = g$m, theta_v = g$theta_v,
                         theta = theta, theta0 = theta0, theta_ctrl = theta_ctrl, theta_exp = theta_exp,
                         cutoff = cutoff, alpha = alpha, bonferroni = bonferroni, rule = rule,
                         tau = tau, epsilon = epsilon, h = h, w_tol = w_tol, quad_g = quad_g, cache = cache)
-    rows[[i]] <- data.frame(m = g$m, theta_v = g$theta_v, n = g$n,
+    rows[[i]] <- data.frame(k = g$k, m = g$m, theta_v = g$theta_v, n = g$n,
                             median_log10 = sc$median_log10, q25 = sc$q25, q75 = sc$q75,
                             p_bf = sc$p_bf, p_test = sc$p_test, agree = sc$agree,
                             disagree = sc$disagree, bf_only = sc$bf_only, test_only = sc$test_only)
@@ -130,7 +132,7 @@ violated_predictions <- function(n, k, m, theta_v,
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   attr(out, "dens") <- dens
-  attr(out, "settings") <- list(design = design, k = as.integer(k), theta = theta, theta0 = theta0,
+  attr(out, "settings") <- list(design = design, k = ks, theta = theta, theta0 = theta0,
                                 theta_ctrl = theta_ctrl, theta_exp = theta_exp, cutoff = cutoff,
                                 alpha = alpha, bonferroni = bonferroni, rule = rule, tau = tau,
                                 epsilon = epsilon)
@@ -157,10 +159,10 @@ violated_predictions <- function(n, k, m, theta_v,
 print.manypred_violations <- function(x, ...) {
   s <- attr(x, "settings")
   if (is.null(s)) return(invisible(print.data.frame(x, ...)))
-  cat(sprintf("<manypred_violations> %s design, k = %d, tau = %g, alpha = %g%s, %s\n",
-              s$design, s$k, s$tau, s$alpha, if (s$bonferroni) " (Bonferroni)" else "",
+  cat(sprintf("<manypred_violations> %s design, k = %s, tau = %g, alpha = %g%s, %s\n",
+              s$design, paste(s$k, collapse = ", "), s$tau, s$alpha, if (s$bonferroni) " (Bonferroni)" else "",
               if (identical(s$rule, "any")) "at least one test significant" else "all tests significant"))
-  show <- x[, c("m", "theta_v", "n", "median_log10", "p_bf", "p_test", "agree", "disagree")]
+  show <- x[, c(if (length(s$k) > 1L) "k", "m", "theta_v", "n", "median_log10", "p_bf", "p_test", "agree", "disagree")]
   print.data.frame(show, digits = 4, ...)
   invisible(x)
 }
@@ -341,13 +343,13 @@ plot.manypred_violations <- function(x, show = c("agree", "disagree", "bf_only")
   } else {
     expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions"))
   }
-  viol_plot_core(rows, dens, show, s$tau, s$k, x_scale, layout, y_lab)$plot
+  viol_plot_core(rows, dens, show, s$tau, x_scale, layout, y_lab)$plot
 }
 
 # Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
 # "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
 # right: agreement / disagreement of the Bayes factor and the frequentist test.
-viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
+viol_plot_core <- function(rows, dens, show, tau, x_scale, layout, y_lab) {
   ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
   one <- identical(layout, "one") && length(ms_all) > 1L
   m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
@@ -361,10 +363,16 @@ viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
   }
   xall <- xinfo(dens)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
-  blocks <- if (one) list(ms_all) else as.list(ms_all)
+  blocks <- list()                      # one block per (k, m); with layout "one" one block per k holding all m
+  for (kk in sort(unique(rows$k))) {
+    mk <- sort(unique(rows$m[rows$k == kk]))
+    if (one && length(mk) > 1L) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mk)
+    else for (mm in mk) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mm)
+  }
   plots <- list(); heights <- numeric(0)
-  for (mb in blocks) {
-    d <- rows[rows$m %in% mb, , drop = FALSE]
+  for (blk in blocks) {
+    mb <- blk$ms; k <- blk$k; multi <- length(mb) > 1L
+    d <- rows[rows$k == k & rows$m %in% mb, , drop = FALSE]
     xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
     groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest strength
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0)
@@ -388,7 +396,7 @@ viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
     d$grp <- paste(ifelse(is.na(d$theta_v), "none", as.character(d$theta_v)), d$m)
     ylim <- c(-0.7, max(d$y) + 1.1)
-    ttl <- if (one) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
+    ttl <- if (multi) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
       ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
@@ -398,7 +406,7 @@ viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
                          fill = "white", linewidth = if (one) 0.45 else 0.3, show.legend = FALSE) +
       ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = ymin_b, yend = ymax_b),
                             colour = "#1e293b", linewidth = 0.5) +
-      ggplot2::scale_fill_manual(values = pal, name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
+      ggplot2::scale_fill_manual(values = pal, breaks = if (one) as.character(mb) else ggplot2::waiver(), name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
       ggplot2::scale_colour_manual(values = pal, guide = "none") +
       ggplot2::scale_x_continuous(breaks = tx(xi$xb), labels = viol_axis_labels(xi$xb), limits = xi$xr, expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = unique(d$y), labels = d$n[match(unique(d$y), d$y)], limits = ylim, expand = c(0, 0)) +
@@ -407,7 +415,7 @@ viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
                      plot.title = ggplot2::element_text(face = "bold", size = 10),
-                     legend.position = if (one) "bottom" else "none")
+                     legend.position = if (one && multi) "bottom" else "none")
     right <- ggplot2::ggplot(d, ggplot2::aes(x = val, y = y)) +
       ggplot2::geom_path(ggplot2::aes(group = grp, colour = key), linewidth = 0.3, alpha = if (one) 0.8 else 1) +
       ggplot2::geom_point(ggplot2::aes(colour = key), size = 2.2, show.legend = FALSE) +
@@ -420,7 +428,7 @@ viol_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
                      axis.text.y.left = ggplot2::element_blank(), legend.position = "none")
     plots[[length(plots) + 1L]] <- patchwork::wrap_plots(left, right, nrow = 1, widths = c(4.4, 1))
-    heights <- c(heights, max(d$y) + 3.2 + (if (one) 1.2 else 0))
+    heights <- c(heights, max(d$y) + 3.2 + (if (one && multi) 1.2 else 0))
   }
   list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * (if (one) 0.36 else 0.27) + 0.2)
 }

@@ -524,6 +524,10 @@ number of violated predictions <code>m</code>, their true proportion
 <code>n</code>, the exact distribution of <span class="math inline">\(BF(jH_A \text{ vs } UBM)\)</span> and the
 probabilities with which the Bayes factor and a frequentist test decide
 for <span class="math inline">\(jH_A\)</span>. Nothing is simulated.</p>
+<p><code>k</code> can also be a vector (for example
+<code>k = c(10, 30)</code>); the plot then has one block per
+<code>k</code> and <code>m</code>, and combinations with
+<code>m &gt; k</code> are skipped.</p>
 <div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>v <span class="ot">&lt;-</span> <span class="fu">violated_predictions</span>(<span class="at">n =</span> <span class="fu">c</span>(<span class="dv">20</span>, <span class="dv">100</span>, <span class="dv">500</span>, <span class="dv">1000</span>), <span class="at">k =</span> <span class="dv">30</span>, <span class="at">m =</span> <span class="dv">3</span>,</span>
 <span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>                          <span class="at">theta_v =</span> <span class="fu">c</span>(<span class="fl">0.2</span>, <span class="fl">0.3</span>, <span class="fl">0.4</span>, <span class="fl">0.45</span>))</span>
 <span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>v[v<span class="sc">$</span>n <span class="sc">==</span> <span class="dv">100</span>, <span class="fu">c</span>(<span class="st">&quot;m&quot;</span>, <span class="st">&quot;theta_v&quot;</span>, <span class="st">&quot;n&quot;</span>, <span class="st">&quot;median_log10&quot;</span>, <span class="st">&quot;p_bf&quot;</span>, <span class="st">&quot;agree&quot;</span>, <span class="st">&quot;disagree&quot;</span>)]</span>

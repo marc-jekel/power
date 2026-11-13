@@ -2706,7 +2706,7 @@ var ctx = overlay.getContext('2d');
                  "How do the joint Bayes factor and the frequentist test react when some predictions are violated?"),
       div(style = "max-width:1100px;",
         div(class = "vi-grid",
-          numericInput("vi_k", tags$span(title = "Number of joint predictions", "Predictions k"), value = 30, min = 2, max = 60, step = 1),
+          textInput("vi_k", tags$span(title = "Number of joint predictions; one block per value", "Predictions k"), value = "30", placeholder = "e.g. 20, 30"),
           textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m"), value = "3", placeholder = "e.g. 1, 3, 5"),
           numericInput("vi_theta_c", HTML("True &theta; of control group"), value = 0.5, min = 0.001, max = 0.999, step = 0.01),
           numericInput("vi_theta_a", HTML("True &theta; of treatment group (correct)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
@@ -3301,21 +3301,21 @@ violation_density <- function(d, n = 120) {
 }
 
 # All scenarios of the grid m x (true difference of the violated) x N. Returns list(rows, dens).
-run_violation_grid <- function(ms, diffs_v, ns, k, theta_c, theta_a, delta0, eps, alpha, bonferroni, rule, tau,
+run_violation_grid <- function(ms, diffs_v, ns, ks, theta_c, theta_a, delta0, eps, alpha, bonferroni, rule, tau,
                                h = 0.01, w_tol = 1e-12, G = NULL, progress = NULL) {
-  grid <- do.call(rbind, lapply(ms, function(m) {
+  grid <- do.call(rbind, lapply(ks, function(k) do.call(rbind, lapply(ms[ms <= k], function(m) {
     dv <- if (m == 0) NA_real_ else diffs_v
-    expand.grid(m = m, theta_v = dv, n = ns, KEEP.OUT.ATTRS = FALSE)
-  }))
+    expand.grid(k = k, m = m, theta_v = dv, n = ns, KEEP.OUT.ATTRS = FALSE)
+  }))))
   rows <- vector("list", nrow(grid)); dens <- vector("list", nrow(grid))
   cache <- new.env(parent = emptyenv())       # outcomes per (n, true parameter) are shared by all scenarios
   for (i in seq_len(nrow(grid))) {
     g <- grid[i, ]
-    sc <- violation_scenario(n = g$n, k = k, m = g$m, theta_c = theta_c, theta_a = theta_a,
+    sc <- violation_scenario(n = g$n, k = g$k, m = g$m, theta_c = theta_c, theta_a = theta_a,
                              diff_v = if (is.na(g$theta_v)) 0 else g$theta_v, delta0 = delta0, eps = eps,
                              alpha = alpha, bonferroni = bonferroni, rule = rule, tau = tau, h = h, w_tol = w_tol, G = G,
                              cache = cache)
-    rows[[i]] <- data.frame(id = i, m = g$m, theta_v = g$theta_v, n = g$n,
+    rows[[i]] <- data.frame(id = i, k = g$k, m = g$m, theta_v = g$theta_v, n = g$n,
                             median_log10 = sc$median_log10, q25 = sc$q25, q75 = sc$q75,
                             p_bf = sc$p_bf, p_test = sc$p_freq, agree = sc$agree, disagree = sc$disagree,
                             bf_only = unname(sc$cells["bf_only"]), test_only = unname(sc$cells["freq_only"]))
@@ -3346,7 +3346,7 @@ violation_axis_breaks <- function(lims) {
 # Plot of violated-predictions scenarios. "blocks": one block per number of violated predictions m (colour = N).
 # "one": all m in a single plot (colour = m, N as rows). Left: half violins of BF(jH_A vs UBM) with box (median, quartiles);
 # right: agreement / disagreement of the Bayes factor and the frequentist test.
-violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab) {
+violation_plot_core <- function(rows, dens, show, tau, x_scale, layout, y_lab) {
   ns <- sort(unique(rows$n)); ms_all <- sort(unique(rows$m))
   one <- identical(layout, "one") && length(ms_all) > 1L
   m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
@@ -3360,10 +3360,16 @@ violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab
   }
   xall <- xinfo(dens)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
-  blocks <- if (one) list(ms_all) else as.list(ms_all)
+  blocks <- list()                      # one block per (k, m); with layout "one" one block per k holding all m
+  for (kk in sort(unique(rows$k))) {
+    mk <- sort(unique(rows$m[rows$k == kk]))
+    if (one && length(mk) > 1L) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mk)
+    else for (mm in mk) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mm)
+  }
   plots <- list(); heights <- numeric(0)
-  for (mb in blocks) {
-    d <- rows[rows$m %in% mb, , drop = FALSE]
+  for (blk in blocks) {
+    mb <- blk$ms; k <- blk$k; multi <- length(mb) > 1L
+    d <- rows[rows$k == k & rows$m %in% mb, , drop = FALSE]
     xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
     groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)       # top group = largest strength
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0)
@@ -3387,7 +3393,7 @@ violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
     d$grp <- paste(ifelse(is.na(d$theta_v), "none", as.character(d$theta_v)), d$m)
     ylim <- c(-0.7, max(d$y) + 1.1)
-    ttl <- if (one) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
+    ttl <- if (multi) sprintf("All numbers of violated predictions (k = %d)", k) else sprintf("%d of %d predictions violated", mb, k)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
       ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
@@ -3397,7 +3403,7 @@ violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab
                          fill = "white", linewidth = if (one) 0.45 else 0.3, show.legend = FALSE) +
       ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = ymin_b, yend = ymax_b),
                             colour = "#1e293b", linewidth = 0.5) +
-      ggplot2::scale_fill_manual(values = pal, name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
+      ggplot2::scale_fill_manual(values = pal, breaks = if (one) as.character(mb) else ggplot2::waiver(), name = "Violated predictions (m)", guide = if (one) "legend" else "none") +
       ggplot2::scale_colour_manual(values = pal, guide = "none") +
       ggplot2::scale_x_continuous(breaks = tx(xi$xb), labels = violation_axis_labels(xi$xb), limits = xi$xr, expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = unique(d$y), labels = d$n[match(unique(d$y), d$y)], limits = ylim, expand = c(0, 0)) +
@@ -3406,7 +3412,7 @@ violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab
       ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = "#334155", linewidth = 0.4),
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
                      plot.title = ggplot2::element_text(face = "bold", size = 10),
-                     legend.position = if (one) "bottom" else "none")
+                     legend.position = if (one && multi) "bottom" else "none")
     right <- ggplot2::ggplot(d, ggplot2::aes(x = val, y = y)) +
       ggplot2::geom_path(ggplot2::aes(group = grp, colour = key), linewidth = 0.3, alpha = if (one) 0.8 else 1) +
       ggplot2::geom_point(ggplot2::aes(colour = key), size = 2.2, show.legend = FALSE) +
@@ -3419,13 +3425,13 @@ violation_plot_core <- function(rows, dens, show, tau, k, x_scale, layout, y_lab
                      panel.grid.minor = ggplot2::element_blank(), panel.grid.major.y = ggplot2::element_blank(),
                      axis.text.y.left = ggplot2::element_blank(), legend.position = "none")
     plots[[length(plots) + 1L]] <- patchwork::wrap_plots(left, right, nrow = 1, widths = c(4.4, 1))
-    heights <- c(heights, max(d$y) + 3.2 + (if (one) 1.2 else 0))
+    heights <- c(heights, max(d$y) + 3.2 + (if (one && multi) 1.2 else 0))
   }
   list(plot = patchwork::wrap_plots(plots, ncol = 1, heights = heights), height_in = sum(heights) * (if (one) 0.36 else 0.27) + 0.2)
 }
 
-make_violation_plot <- function(res, show = "agree", tau = 10, k = 30, x_scale = "same", layout = "blocks") {
-  violation_plot_core(res$rows, res$dens, show, tau, k, x_scale, layout, expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions")))
+make_violation_plot <- function(res, show = "agree", tau = 10, x_scale = "same", layout = "blocks") {
+  violation_plot_core(res$rows, res$dens, show, tau, x_scale, layout, expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions")))
 }
 
 # Functions that must be exported to PSOCK workers on Windows.
@@ -6541,7 +6547,7 @@ server <- function(input, output, session) {
     results_display_version(isolate(results_display_version()) + 1L)
 
     # violated-predictions page and the active tab
-    if (!is.null(inp$vi_k)) updateNumericInput(session, "vi_k", value = inp$vi_k)
+    if (!is.null(inp$vi_k)) updateTextInput(session, "vi_k", value = as.character(inp$vi_k))
     if (!is.null(inp$vi_theta_c)) updateNumericInput(session, "vi_theta_c", value = inp$vi_theta_c)
     if (!is.null(inp$vi_theta_a)) updateNumericInput(session, "vi_theta_a", value = inp$vi_theta_a)
     if (!is.null(inp$vi_delta0)) updateNumericInput(session, "vi_delta0", value = inp$vi_delta0)
@@ -6646,13 +6652,14 @@ server <- function(input, output, session) {
   }
 
   observeEvent(input$vi_run, {
-    k  <- suppressWarnings(as.integer(input$vi_k))
+    ks <- sort(unique(vi_num_list(input$vi_k)))
     ms <- unique(vi_num_list(input$vi_m)); dv <- unique(vi_num_list(input$vi_diff_v)); ns <- unique(vi_num_list(input$vi_n))
     th_c <- input$vi_theta_c; th_a <- input$vi_theta_a; d0 <- input$vi_delta0
     err <- function(msg) { showNotification(msg, type = "error", duration = 8); NULL }
-    if (is.na(k) || k < 2 || k > 60) return(err("k must be between 2 and 60."))
-    if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0 | ms > k) || length(ms) > 8)
-      return(err("Violated predictions (m): up to eight whole numbers between 0 and k."))
+    if (length(ks) == 0 || any(ks != round(ks)) || any(ks < 2 | ks > 60) || length(ks) > 4)
+      return(err("Predictions k: up to four whole numbers between 2 and 60."))
+    if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0) || length(ms) > 8 || all(ms > max(ks)))
+      return(err("Violated predictions (m): up to eight whole numbers, each at most k."))
     if (is.na(th_c) || is.na(th_a) || is.na(d0) || th_c <= 0 || th_c >= 1 || th_a <= 0 || th_a >= 1 || d0 <= -1 || d0 >= 1)
       return(err("Check θ_c, θ_t and the cutoff δ₀."))
     if (th_a - th_c <= d0) return(err("The correct predictions need θ_t − θ_c above the cutoff δ₀."))
@@ -6660,15 +6667,15 @@ server <- function(input, output, session) {
       return(err("Differences of the violated predictions: up to eight values that are not above the cutoff δ₀ and keep θ_t between 0 and 1."))
     if (length(ns) == 0 || any(ns != round(ns)) || any(ns < 1 | ns > 2000) || length(ns) > 10)
       return(err("Sample sizes: up to ten whole numbers between 1 and 2000."))
-    n_sc <- sum(ifelse(ms == 0, 1, length(dv))) * length(ns)
+    n_sc <- sum(vapply(ks, function(k) sum(ifelse(ms[ms <= k] == 0, 1, length(dv))), numeric(1))) * length(ns)
     if (n_sc > 100) return(err(sprintf("%d scenarios are too many (maximum 100).", n_sc)))
     qg <- if (identical(input$quad_G, "auto") || is.null(input$quad_G)) NULL else as.integer(input$quad_G)
-    set <- list(k = k, theta_c = th_c, theta_a = th_a, delta0 = d0, tau = input$bf_threshold, alpha = input$alpha,
+    set <- list(theta_c = th_c, theta_a = th_a, delta0 = d0, tau = input$bf_threshold, alpha = input$alpha,
                 rule = input$conv_rule, bonferroni = isTRUE(input$use_bonferroni), eps = input$h1_wiggle,
                 h = safe_num(suppressWarnings(as.numeric(input$conv_h)), 0.01),
                 w_tol = 10 ^ safe_num(suppressWarnings(as.numeric(input$w_tol_exp)), -12), G = qg)
     withProgress(message = "Computing scenarios", value = 0, {
-      res <- run_violation_grid(ms = sort(ms), diffs_v = dv, ns = sort(ns), k = k, theta_c = th_c, theta_a = th_a,
+      res <- run_violation_grid(ms = sort(ms), diffs_v = dv, ns = sort(ns), ks = ks, theta_c = th_c, theta_a = th_a,
                                 delta0 = d0, eps = set$eps, alpha = set$alpha, bonferroni = set$bonferroni,
                                 rule = set$rule, tau = set$tau, h = set$h, w_tol = set$w_tol, G = set$G,
                                 progress = function(i, n) setProgress(i / n))
@@ -6681,15 +6688,17 @@ server <- function(input, output, session) {
     ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_diff_v)); ns <- unique(vi_num_list(input$vi_n))
     if (length(ms) == 0 || length(ns) == 0 || (any(ms > 0) && length(tv) == 0))
       return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
-    n_sc <- sum(ifelse(ms == 0, 1, length(tv))) * length(ns)
-    div(class = "vi-help", sprintf("%d scenarios = %d block%s (m) \u00d7 %d value%s (differences) \u00d7 %d sample size%s",
-                                   n_sc, length(ms), if (length(ms) == 1) "" else "s", length(tv), if (length(tv) == 1) "" else "s",
+    ks <- unique(vi_num_list(input$vi_k))
+    if (length(ks) == 0) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
+    n_sc <- sum(vapply(ks, function(k) sum(ifelse(ms[ms <= k] == 0, 1, length(tv))), numeric(1))) * length(ns)
+    div(class = "vi-help", sprintf("%d scenarios: k = %s; m = %s; %d value%s of %s; %d sample size%s",
+                                   n_sc, paste(ks, collapse = ", "), paste(ms, collapse = ", "), length(tv), if (length(tv) == 1) "" else "s", "difference",
                                    length(ns), if (length(ns) == 1) "" else "s"))
   })
 
   vi_fig <- reactive({
     res <- vi_res(); req(res)
-    make_violation_plot(res, show = "agree", tau = res$set$tau, k = res$set$k,
+    make_violation_plot(res, show = "agree", tau = res$set$tau,
                          x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
 

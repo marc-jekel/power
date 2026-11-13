@@ -153,6 +153,8 @@ violation) and the sample size `n`, the exact distribution of
 $BF(jH_A \text{ vs } UBM)$ and the probabilities with which the Bayes factor and
 a frequentist test decide for $jH_A$. Nothing is simulated.
 
+`k` can also be a vector (for example `k = c(10, 30)`); the plot then has one block per `k` and `m`, and combinations with `m > k` are skipped.
+
 ```{r violations-table}
 v <- violated_predictions(n = c(20, 100, 500, 1000), k = 30, m = 3,
                           theta_v = c(0.2, 0.3, 0.4, 0.45))
