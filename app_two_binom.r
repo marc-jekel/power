@@ -3517,11 +3517,19 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
                        text = dots$tip, hoverinfo = "text", showlegend = FALSE)
     ttl <- if (multi) paste0(sprintf("<b>All numbers of violated predictions (k = %d)</b>  ", k), paste(sprintf("<span style='color:%s'>\u25cf</span> m = %d", pal[as.character(mb)], mb), collapse = "  ")) else sprintf("<b>%d of %d predictions violated</b>", mb, k)
     ylim <- c(-0.7, max(d$y) + 1.1)
+    nsep <- list()                                                      # light lines between the sample sizes of one group, so rows are clearly tied to their N
+    for (g in unique(d$theta_v)) {
+      dgp <- d[if (is.na(g)) is.na(d$theta_v) else which(d$theta_v == g), , drop = FALSE]; nn <- sort(unique(dgp$n))
+      for (q in seq_len(length(nn) - 1L)) {
+        yb <- (min(dgp$y[dgp$n == nn[q]]) + max(dgp$y[dgp$n == nn[q + 1L]])) / 2
+        nsep[[length(nsep) + 1L]] <- list(type = "line", xref = "paper", x0 = 0, x1 = 1, y0 = yb, y1 = yb, layer = "below", line = list(dash = "dot", color = "#cbd5e1", width = 1))
+      }
+    }
     left <- layout(left,
       xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
                    title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
-      yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))], title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
-      shapes = list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))),
+      yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = paste0("N = ", d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))]), title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
+      shapes = c(list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))), nsep),
       legend = list(orientation = "h", y = -0.25))
     right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
       yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
