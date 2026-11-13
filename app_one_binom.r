@@ -2509,7 +2509,7 @@ if (window.Shiny) {
                  "How do the joint Bayes factor and the frequentist test react when some predictions are violated?"),
       div(style = "max-width:1100px;",
         div(class = "vi-grid",
-          textInput("vi_k", tags$span(title = "Number of joint predictions; one block per value", "Predictions k"), value = "30", placeholder = "e.g. 20, 30"),
+          numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
           textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m"), value = "3", placeholder = "e.g. 1, 3, 5"),
           numericInput("vi_theta_a", HTML("True &theta; of correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
           textInput("vi_theta_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True &theta; of violated predictions")), value = "0.20, 0.30, 0.40, 0.45", placeholder = "e.g. 0.2, 0.4"),
@@ -6377,7 +6377,7 @@ server <- function(input, output, session) {
     results_display_version(isolate(results_display_version()) + 1L)
 
     # violated-predictions page and the active tab
-    if (!is.null(inp$vi_k)) updateTextInput(session, "vi_k", value = as.character(inp$vi_k))
+    if (!is.null(inp$vi_k)) updateNumericInput(session, "vi_k", value = suppressWarnings(as.numeric(inp$vi_k)))
     if (!is.null(inp$vi_theta_a)) updateNumericInput(session, "vi_theta_a", value = inp$vi_theta_a)
     if (!is.null(inp$vi_theta0)) updateNumericInput(session, "vi_theta0", value = inp$vi_theta0)
     if (!is.null(inp$vi_m)) updateTextInput(session, "vi_m", value = as.character(inp$vi_m))
@@ -6481,12 +6481,12 @@ server <- function(input, output, session) {
   }
 
   observeEvent(input$vi_run, {
-    ks <- sort(unique(vi_num_list(input$vi_k)))
+    ks <- suppressWarnings(as.integer(input$vi_k))
     ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_theta_v)); ns <- unique(vi_num_list(input$vi_n))
     th_a <- input$vi_theta_a; th0 <- input$vi_theta0
     err <- function(msg) { showNotification(msg, type = "error", duration = 8); NULL }
-    if (length(ks) == 0 || any(ks != round(ks)) || any(ks < 2 | ks > 60) || length(ks) > 4)
-      return(err("Predictions k: up to four whole numbers between 2 and 60."))
+    if (length(ks) != 1 || is.na(ks) || ks < 2 || ks > 60)
+      return(err("Predictions k: one whole number between 2 and 60."))
     if (length(ms) == 0 || any(ms != round(ms)) || any(ms < 0) || length(ms) > 8 || all(ms > max(ks)))
       return(err("Violated predictions (m): up to eight whole numbers, each at most k."))
     if (any(ms > 0) && (length(tv) == 0 || any(tv <= 0 | tv > th0) || length(tv) > 8))
@@ -6512,8 +6512,8 @@ server <- function(input, output, session) {
     ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_theta_v)); ns <- unique(vi_num_list(input$vi_n))
     if (length(ms) == 0 || length(ns) == 0 || (any(ms > 0) && length(tv) == 0))
       return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
-    ks <- unique(vi_num_list(input$vi_k))
-    if (length(ks) == 0) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
+    ks <- suppressWarnings(as.integer(input$vi_k))
+    if (length(ks) != 1 || is.na(ks)) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
     n_sc <- sum(vapply(ks, function(k) sum(ifelse(ms[ms <= k] == 0, 1, length(tv))), numeric(1))) * length(ns)
     div(class = "vi-help", sprintf("%d scenarios: k = %s; m = %s; %d value%s of %s; %d sample size%s",
                                    n_sc, paste(ks, collapse = ", "), paste(ms, collapse = ", "), length(tv), if (length(tv) == 1) "" else "s", "\u03b8",
