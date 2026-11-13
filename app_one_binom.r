@@ -3182,7 +3182,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     if (one && length(mk) > 1L) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mk)
     else for (mm in mk) blocks[[length(blocks) + 1L]] <- list(k = kk, ms = mm)
   }
-  panels <- list(); heights <- numeric(0)
+  panels <- list(); heights <- numeric(0); titles <- list()
   for (blk in blocks) {
     mb <- blk$ms; k <- blk$k; multi <- length(mb) > 1L
     d <- rows[rows$k == k & rows$m %in% mb, , drop = FALSE]
@@ -3216,7 +3216,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     if (multi) for (mm in mb) left <- add_trace(left, x = NA, y = NA, type = "scatter", mode = "markers", marker = list(color = pal[[as.character(mm)]], size = 9),
                                                 name = sprintf("m = %d", mm), showlegend = TRUE)
     ylim <- c(-0.7, max(d$y) + 1.1)
-    left <- layout(left, title = list(text = ttl, x = 0, font = list(size = 13)),
+    left <- layout(left,
       xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
                    title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
       yaxis = list(range = ylim, tickvals = unique(d$y), ticktext = d$n[match(unique(d$y), d$y)], title = "Sample size per prediction (N)", showgrid = FALSE, showline = TRUE, mirror = TRUE),
@@ -3224,11 +3224,16 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       legend = list(orientation = "h", y = -0.25))
     right <- layout(right, xaxis = list(range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
       yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
+    titles[[length(titles) + 1L]] <- ttl
     panels[[length(panels) + 1L]] <- subplot(left, right, widths = c(0.8, 0.2), titleX = TRUE, titleY = TRUE, margin = 0.04)
     heights <- c(heights, max(d$y) + 3.2 + (if (multi) 1.2 else 0))
   }
-  p <- subplot(rev(panels), nrows = length(panels), heights = rev(heights) / sum(heights), margin = 0.02, titleX = TRUE, titleY = TRUE)
-  config(layout(p, height = round(sum(heights) * 30 + 40), margin = list(l = 60, r = 60, t = 40, b = 40), hovermode = "closest",
+  hh <- heights / sum(heights); tops <- 1 - c(0, cumsum(hh))[seq_along(hh)]       # panels are stacked from the top in the given order
+  p <- subplot(panels, nrows = length(panels), heights = hh, margin = 0.02, titleX = TRUE, titleY = TRUE)
+  ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
+                                                     xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
+  p <- layout(p, annotations = ann)
+  config(layout(p, height = round(sum(heights) * 30 + 40), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
                 font = list(size = 11), showlegend = any(vapply(blocks, function(b) length(b$ms) > 1L, TRUE))), displaylogo = FALSE)
 }
 
