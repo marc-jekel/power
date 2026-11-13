@@ -2523,13 +2523,11 @@ if (window.Shiny) {
           selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
           conditionalPanel(condition = "input.vi_layout !== 'one'",
             selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
-          checkboxInput("vi_interactive", "Interactive (Plotly)", value = FALSE, width = "auto"),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
         ),
         uiOutput("vi_note"),
-        conditionalPanel(condition = "!input.vi_interactive", plotOutput("vi_plot", height = "auto")),
-        conditionalPanel(condition = "input.vi_interactive", plotlyOutput("vi_plotly", height = "auto")),
+        plotlyOutput("vi_plotly", height = "auto"),
         uiOutput("vi_table_ui")
       )
     ),
@@ -6395,7 +6393,7 @@ server <- function(input, output, session) {
 
   # ── Share link + QR code ────────────────────────────────────────────
   # The whole input travels in the URL hash (#s=...): nothing is stored on the server.
-  share_input_ids <- c("vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_interactive", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "main_tabs")
+  share_input_ids <- c("vi_xscale", "vi_layout", "n_rows", "n_cols", "alpha", "bf_threshold", "h1_wiggle", "use_bonferroni", "conv_rule", "use_parallel", "pa_bf_type", "nf_bf_type", "conv_h", "de_sort_by", "de_sort_dir", "de_n_global", "set_all_h1_value", "set_all_h1_ref", "set_all_h1_relation", "nf_target", "nf_max_n", "main_tabs", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "vi_k", "vi_theta_a", "vi_theta0", "vi_m", "vi_theta_v", "vi_n", "main_tabs")
   share_tab_ids   <- c("hypotheses", "power_analysis", "sample_size", "violations", "data_analysis")
   share_or <- function(a, b) if (is.null(a) || length(a) == 0L || !nzchar(a)) b else a
   share_url <- function() {
@@ -6524,14 +6522,9 @@ server <- function(input, output, session) {
   })
 
   output$vi_plotly <- renderPlotly({
-    res <- vi_res(); req(res, isTRUE(input$vi_interactive))
+    res <- vi_res(); req(res)
     make_violation_plotly(res, tau = res$set$tau, x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
-
-  output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {
-    f <- tryCatch(vi_fig(), error = function(e) NULL)
-    if (is.null(f)) 100 else round(f$height_in * 96)
-  }, res = 96)
 
   output$vi_note <- renderUI({
     res <- vi_res()

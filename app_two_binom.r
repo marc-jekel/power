@@ -2721,13 +2721,11 @@ var ctx = overlay.getContext('2d');
           selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
           conditionalPanel(condition = "input.vi_layout !== 'one'",
             selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
-          checkboxInput("vi_interactive", "Interactive (Plotly)", value = FALSE, width = "auto"),
           downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
           downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
         ),
         uiOutput("vi_note"),
-        conditionalPanel(condition = "!input.vi_interactive", plotOutput("vi_plot", height = "auto")),
-        conditionalPanel(condition = "input.vi_interactive", plotlyOutput("vi_plotly", height = "auto")),
+        plotlyOutput("vi_plotly", height = "auto"),
         uiOutput("vi_table_ui")
       )
     ),
@@ -6775,14 +6773,9 @@ server <- function(input, output, session) {
   })
 
   output$vi_plotly <- renderPlotly({
-    res <- vi_res(); req(res, isTRUE(input$vi_interactive))
+    res <- vi_res(); req(res)
     make_violation_plotly(res, tau = res$set$tau, x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
-
-  output$vi_plot <- renderPlot({ print(vi_fig()$plot) }, height = function() {
-    f <- tryCatch(vi_fig(), error = function(e) NULL)
-    if (is.null(f)) 100 else round(f$height_in * 96)
-  }, res = 96)
 
   output$vi_note <- renderUI({
     res <- vi_res()
