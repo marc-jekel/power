@@ -300,9 +300,13 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #' disagree, as in the manuscript's figure on partly correct theories.
 #'
 #' @param x A `manypred_violations` object from [violated_predictions()].
-#' @param show What the right panel shows: `"disagree"` (default; the test and
-#'   the Bayes factor decide differently), `"agree"` (same decision) or
+#' @param show What the right panel shows: `"agree"` (default; the test and the
+#'   Bayes factor decide the same), `"disagree"` (they decide differently) or
 #'   `"bf_only"` (the Bayes factor supports `jH_A`, the test does not).
+#' @param axis `"compressed"` (default) or `"full"`. The compressed horizontal axis
+#'   gives large absolute values of `log10 BF` little room, so that the region around
+#'   `BF = 1` stays readable; the marks always show the actual Bayes factors. `"full"`
+#'   is the plain log10 scale.
 #' @param ... Not used.
 #' @return A `ggplot` object (a patchwork). Needs the ggplot2, ggtext and
 #'   patchwork packages.
@@ -312,19 +316,24 @@ viol_scenario <- function(design, n, k, m, theta_v, theta, theta0, theta_ctrl, t
 #' plot(v)
 #' }
 #' @export
-plot.manypred_violations <- function(x, show = c("disagree", "agree", "bf_only"), ...) {
+plot.manypred_violations <- function(x, show = c("agree", "disagree", "bf_only"),
+                                     axis = c("compressed", "full"), ...) {
   need_ggplot2()
   if (!requireNamespace("patchwork", quietly = TRUE)) {
     stop("This plot needs the patchwork package: install.packages(\"patchwork\").", call. = FALSE)
   }
   show <- match.arg(show)
+  axis <- match.arg(axis)
   s <- attr(x, "settings"); dens <- attr(x, "dens")
   rows <- as.data.frame(x); rows$id <- seq_len(nrow(rows))
   ns <- sort(unique(rows$n))
   pal <- stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
   tau <- s$tau
-  xr <- range(unlist(lapply(dens, function(d) range(d$x))), 0, log10(tau))
-  xr <- xr + c(-0.04, 0.04) * diff(xr)
+  # "compressed": signed power of log10 BF, so that large |log10 BF| take little room and the region around BF = 1 stays readable
+  tx <- if (identical(axis, "full")) function(v) v else function(v) sign(v) * abs(v)^0.4
+  xr_raw <- range(unlist(lapply(dens, function(d) range(d$x))), 0, log10(tau))
+  xr <- tx(xr_raw); xr <- xr + c(-0.04, 0.04) * diff(xr)
+  xb <- if (identical(axis, "full")) viol_axis_breaks(xr_raw) else viol_x_breaks(xr_raw, tx)
   show_lab <- switch(show, agree = "P(agreement)", bf_only = "P(BF supports, test does not)", "P(disagreement)")
   y_lab <- if (s$design == "one_group") {
     expression("True" ~ theta ~ "of the violated predictions")
@@ -345,25 +354,26 @@ plot.manypred_violations <- function(x, show = c("disagree", "agree", "bf_only")
     glab <- vapply(rev(groups), function(g) if (is.na(g)) "none" else formatC(g, format = "f", digits = 2), "")
     poly <- do.call(rbind, lapply(seq_len(nrow(d)), function(i) {
       dd <- dens[[d$id[i]]]
-      data.frame(id = d$id[i], px = c(dd$x, rev(dd$x)), py = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
+      data.frame(id = d$id[i], px = tx(c(dd$x, rev(dd$x))), py = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))),
                  n_f = as.character(d$n[i]))
     }))
     d$n_f <- as.character(d$n)
+    d$q25t <- tx(d$q25); d$q75t <- tx(d$q75); d$medt <- tx(d$median_log10)
     d$val <- d[[switch(show, agree = "agree", bf_only = "bf_only", "disagree")]]
     d$grp <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
     ylim <- c(-0.7, max(d$y) + 1.1)
     left <- ggplot2::ggplot() +
       ggplot2::geom_vline(xintercept = 0, colour = "#cbd5e1", linewidth = 0.4) +
-      ggplot2::geom_vline(xintercept = log10(tau), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
+      ggplot2::geom_vline(xintercept = tx(log10(tau)), linetype = "dashed", colour = "#475569", linewidth = 0.4) +
       ggplot2::geom_polygon(data = poly, ggplot2::aes(x = px, y = py, group = id, fill = n_f, colour = n_f),
                             alpha = 0.55, linewidth = 0.3) +
-      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25, xmax = q75, ymin = y - 0.42, ymax = y - 0.12),
+      ggplot2::geom_rect(data = d, ggplot2::aes(xmin = q25t, xmax = q75t, ymin = y - 0.42, ymax = y - 0.12),
                          fill = "white", colour = "#475569", linewidth = 0.3) +
-      ggplot2::geom_segment(data = d, ggplot2::aes(x = median_log10, xend = median_log10, y = y - 0.42, yend = y - 0.12),
+      ggplot2::geom_segment(data = d, ggplot2::aes(x = medt, xend = medt, y = y - 0.42, yend = y - 0.12),
                             colour = "#1e293b", linewidth = 0.5) +
       ggplot2::scale_fill_manual(values = pal, guide = "none") +
       ggplot2::scale_colour_manual(values = pal, guide = "none") +
-      ggplot2::scale_x_continuous(breaks = viol_axis_breaks, labels = viol_axis_labels, limits = xr, expand = c(0, 0)) +
+      ggplot2::scale_x_continuous(breaks = tx(xb), labels = viol_axis_labels(xb), limits = xr, expand = c(0, 0)) +
       ggplot2::scale_y_continuous(breaks = d$y, labels = d$n, limits = ylim, expand = c(0, 0)) +
       ggplot2::labs(x = bquote("BF(j" * H[A] ~ "vs UBM), " * .(s$k) ~ "joint predictions"),
                     y = "Sample size per prediction (N)",
@@ -390,6 +400,16 @@ plot.manypred_violations <- function(x, show = c("disagree", "agree", "bf_only")
 }
 
 # x axis labels 10^v (1 for v = 0), one style throughout
+# x-axis marks (log10 BF values) for the compressed axis: keep the marks apart and always include 0
+viol_x_breaks <- function(raw_range, tx) {
+  cand <- sort(unique(c(0, outer(c(-1, 1), c(1, 2, 5) %o% 10^(0:4)))))
+  cand <- cand[cand >= raw_range[1] & cand <= raw_range[2]]
+  pos <- tx(cand); gap <- 0.075 * diff(tx(raw_range))
+  keep <- cand == 0
+  for (i in order(abs(cand))) if (!keep[i] && all(abs(pos[i] - pos[keep]) >= gap)) keep[i] <- TRUE
+  round(cand[keep])
+}
+
 viol_axis_labels <- function(v) parse(text = ifelse(v == 0, "1", paste0("10^{", as.integer(v), "}")))
 viol_axis_breaks <- function(lims) {
   b <- pretty(lims, n = 6)
