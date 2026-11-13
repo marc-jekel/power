@@ -3202,9 +3202,10 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0); glab <- character(0)
     for (g in rev(groups)) {
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
-      nn <- sort(unique(d$n[idx])); d$y[idx] <- y0 + match(d$n[idx], nn) - 1
+      nn <- sort(unique(d$n[idx])); mg <- sort(unique(d$m[idx]))          # every (N, m) gets its own row, so each density has its own box right below
+      d$y[idx] <- y0 + (match(d$n[idx], nn) - 1) * length(mg) + (length(mg) - match(d$m[idx], mg))
       centers <- c(centers, mean(unique(d$y[idx]))); glab <- c(glab, if (is.na(g)) "none" else formatC(g, format = "f", digits = 2))
-      y0 <- y0 + length(nn) + 1.1
+      y0 <- y0 + length(nn) * length(mg) + 1.1
     }
     left <- plot_ly()
     right <- plot_ly()
@@ -3214,20 +3215,20 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
                      d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
-      off <- if (multi) 0.26 * (match(d$m[i], mb) - 1) else 0; hf <- if (multi) 0.58 else 0.82      # ridges of different m sit in their own lane
+      off <- 0; hf <- 0.72
       left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + off + c(hf * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
                         fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
                         text = tip, hoverinfo = "text", showlegend = FALSE)
-      bh <- 0.42 / length(mb); yt <- d$y[i] - 0.22 - (match(d$m[i], mb) - 1) * bh; yb <- yt - bh * (if (length(mb) > 1L) 0.8 else 0.9)     # box strip per m, clearly below the density
+      yt <- d$y[i] + 0.22; yb <- d$y[i] + 0.05                                 # box lies inside its own density, on the baseline
       bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = c(yt, yt, yb, yb, yt, NA))
       md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, yt, yb, NA)
-      yd <- if (multi) d$y[i] + 0.6 - 0.8 * (match(d$m[i], mb) - 0.5) / length(mb) else d$y[i]       # one dot level per m within the row
+      yd <- d$y[i]
       dots <- rbind(dots, data.frame(x = d$agree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
     }
     for (cc in unique(vapply(bx, function(b) b$col, ""))) {                      # boxes: one trace per colour, medians: one trace
       sel <- Filter(function(b) b$col == cc, bx)
-      left <- add_trace(left, x = unlist(lapply(sel, `[[`, "x")), y = unlist(lapply(sel, `[[`, "y")), type = "scatter", mode = "lines",
-                        line = list(color = cc, width = 1), hoverinfo = "none", showlegend = FALSE)
+      left <- add_trace(left, x = unlist(lapply(sel, `[[`, "x")), y = unlist(lapply(sel, `[[`, "y")), type = "scatter", mode = "lines", fill = "toself", fillcolor = "rgba(255,255,255,0.7)",
+                        line = list(color = cc, width = 1.2), hoverinfo = "none", showlegend = FALSE)
     }
     left <- add_trace(left, x = md, y = my, type = "scatter", mode = "lines", line = list(color = "#1e293b", width = 2), hoverinfo = "none", showlegend = FALSE)
     lc <- if (multi) dots$col else rep("#94a3b8", nrow(dots))                  # connect the points that belong together (same strength and m, across N)
@@ -3261,7 +3262,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
   ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
                                                      xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
   p <- layout(p, annotations = ann)
-  config(layout(p, height = round(sum(heights) * (if (one) 46 else 30) + 60), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
+  config(layout(p, height = round(sum(heights) * (if (one) 24 else 30) + 60), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
                 font = list(size = 11), showlegend = FALSE), displaylogo = FALSE)
 }
 
