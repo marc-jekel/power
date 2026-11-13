@@ -559,6 +559,11 @@ share_css <- r"---(
 .vi-grid label.control-label { font-size: 12.5px; font-weight: 600; color: #334155; min-height: 1.5em; display: block; line-height: 1.25; margin-bottom: 3px; }
 .vi-grid .form-control { font-size: 13px; padding: 4px 8px; height: 32px; }
 .vi-help { font-size: 12px; color: #475569; margin: 2px 0 8px; max-width: 900px; }
+#vi_plotly { position: relative; min-height: 60px; }
+#vi_plotly.recalculating > * { opacity: 0.3; transition: opacity 0.2s; }
+#vi_plotly.recalculating { opacity: 1 !important; }
+#vi_plotly.recalculating::before { content: "Rendering plot \2026"; position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  z-index: 5; background: #1e3a8a; color: #fff; padding: 6px 14px; border-radius: 6px; font-size: 13px; opacity: 1; }
 .vi-actions .shiny-input-container { margin-bottom: 0; }
 .vi-actions .form-group { margin-bottom: 0; }
 .vi-display .form-group { margin-bottom: 4px; }
@@ -2719,11 +2724,11 @@ var ctx = overlay.getContext('2d');
         div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-          selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
-          conditionalPanel(condition = "input.vi_layout !== 'one'",
+          conditionalPanel(condition = "output.vi_has", selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks")),
+          conditionalPanel(condition = "output.vi_has && input.vi_layout !== 'one'",
             selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
-          downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm"),
-          downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm")
+          conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm")),
+          conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm"))
         ),
         uiOutput("vi_note"),
         plotlyOutput("vi_plotly", height = "auto"),
@@ -3470,33 +3475,48 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     }
     left <- plot_ly()
     right <- plot_ly()
+    bx <- list(); md <- numeric(0); my <- numeric(0); dots <- NULL
     for (i in seq_len(nrow(d))) {
       dd <- dens[[d$id[i]]]; key <- if (one) as.character(d$m[i]) else as.character(d$n[i]); col <- pal[[key]]
       tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
                      d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
       left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + c(0.82 * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
-                        fill = "toself", fillcolor = adjustcolor(col, 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
+                        fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
                         text = tip, hoverinfo = "text", showlegend = FALSE)
-      left <- add_trace(left, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i])), y = d$y[i] - c(0.12, 0.12, 0.34, 0.34, 0.12),
-                        type = "scatter", mode = "lines", line = list(color = col, width = 1), hoverinfo = "none", showlegend = FALSE)
-      left <- add_trace(left, x = rep(tx(d$median_log10[i]), 2), y = d$y[i] - c(0.12, 0.34), type = "scatter", mode = "lines",
-                        line = list(color = "#1e293b", width = 2), hoverinfo = "none", showlegend = FALSE)
-      right <- add_trace(right, x = d$agree[i], y = d$y[i], type = "scatter", mode = "markers", marker = list(color = col, size = 8),
-                         text = tip, hoverinfo = "text", showlegend = FALSE)
+      bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = d$y[i] - c(0.12, 0.12, 0.34, 0.34, 0.12, NA))
+      md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, d$y[i] - 0.12, d$y[i] - 0.34, NA)
+      yd <- if (multi) d$y[i] + 0.6 - 0.8 * (match(d$m[i], mb) - 0.5) / length(mb) else d$y[i]       # one dot level per m within the row
+      dots <- rbind(dots, data.frame(x = d$agree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
     }
-    ttl <- if (multi) sprintf("<b>All numbers of violated predictions (k = %d)</b>", k) else sprintf("<b>%d of %d predictions violated</b>", mb, k)
-    if (multi) for (mm in mb) left <- add_trace(left, x = NA, y = NA, type = "scatter", mode = "markers", marker = list(color = pal[[as.character(mm)]], size = 9),
-                                                name = sprintf("m = %d", mm), showlegend = TRUE)
+    for (cc in unique(vapply(bx, function(b) b$col, ""))) {                      # boxes: one trace per colour, medians: one trace
+      sel <- Filter(function(b) b$col == cc, bx)
+      left <- add_trace(left, x = unlist(lapply(sel, `[[`, "x")), y = unlist(lapply(sel, `[[`, "y")), type = "scatter", mode = "lines",
+                        line = list(color = cc, width = 1), hoverinfo = "none", showlegend = FALSE)
+    }
+    left <- add_trace(left, x = md, y = my, type = "scatter", mode = "lines", line = list(color = "#1e293b", width = 2), hoverinfo = "none", showlegend = FALSE)
+    lc <- if (multi) dots$col else rep("#94a3b8", nrow(dots))                  # connect the points that belong together (same strength and m, across N)
+    for (cc in unique(lc)) {
+      lx <- numeric(0); ly <- numeric(0)
+      for (gg in unique(dots$grp[lc == cc])) {
+        dg <- dots[dots$grp == gg & lc == cc, , drop = FALSE]; dg <- dg[order(dg$y), , drop = FALSE]
+        if (nrow(dg) > 1L) { lx <- c(lx, dg$x, NA); ly <- c(ly, dg$y, NA) }
+      }
+      if (length(lx)) right <- add_trace(right, x = lx, y = ly, type = "scatter", mode = "lines", line = list(color = cc, width = 1),
+                                         opacity = 0.7, hoverinfo = "none", showlegend = FALSE)
+    }
+    right <- add_trace(right, x = dots$x, y = dots$y, type = "scatter", mode = "markers", marker = list(color = dots$col, size = if (multi) 6 else 8),
+                       text = dots$tip, hoverinfo = "text", showlegend = FALSE)
+    ttl <- if (multi) paste0(sprintf("<b>All numbers of violated predictions (k = %d)</b>  ", k), paste(sprintf("<span style='color:%s'>\u25cf</span> m = %d", pal[as.character(mb)], mb), collapse = "  ")) else sprintf("<b>%d of %d predictions violated</b>", mb, k)
     ylim <- c(-0.7, max(d$y) + 1.1)
     left <- layout(left,
       xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
                    title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
-      yaxis = list(range = ylim, tickvals = unique(d$y), ticktext = d$n[match(unique(d$y), d$y)], title = "Sample size per prediction (N)", showgrid = FALSE, showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = unique(d$y), ticktext = d$n[match(unique(d$y), d$y)], title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
       shapes = list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))),
       legend = list(orientation = "h", y = -0.25))
-    right <- layout(right, xaxis = list(range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
-      yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
+    right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
     titles[[length(titles) + 1L]] <- ttl
     panels[[length(panels) + 1L]] <- subplot(left, right, widths = c(0.8, 0.2), titleX = TRUE, titleY = TRUE, margin = 0.04)
     heights <- c(heights, max(d$y) + 3.2 + (if (multi) 1.2 else 0))
@@ -3506,8 +3526,8 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
   ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
                                                      xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
   p <- layout(p, annotations = ann)
-  config(layout(p, height = round(sum(heights) * 30 + 40), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
-                font = list(size = 11), showlegend = any(vapply(blocks, function(b) length(b$ms) > 1L, TRUE))), displaylogo = FALSE)
+  config(layout(p, height = round(sum(heights) * (if (one) 46 else 30) + 60), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
+                font = list(size = 11), showlegend = FALSE), displaylogo = FALSE)
 }
 
 # Functions that must be exported to PSOCK workers on Windows.
@@ -6777,6 +6797,9 @@ server <- function(input, output, session) {
     make_violation_plot(res, show = "agree", tau = res$set$tau,
                          x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
+
+  output$vi_has <- reactive(!is.null(vi_res()))
+  outputOptions(output, "vi_has", suspendWhenHidden = FALSE)
 
   output$vi_plotly <- renderPlotly({
     res <- vi_res(); req(res)
