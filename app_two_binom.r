@@ -3520,7 +3520,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     left <- layout(left,
       xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
                    title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
-      yaxis = list(range = ylim, tickvals = unique(d$y), ticktext = d$n[match(unique(d$y), d$y)], title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))], title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
       shapes = list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))),
       legend = list(orientation = "h", y = -0.25))
     right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
