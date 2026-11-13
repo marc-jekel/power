@@ -76,11 +76,15 @@ plot(a)                      # how the evidence accumulates (needs ggplot2, ggte
 # Conventional power for the disjunction with Bonferroni correction.
 power_grid(n = 20, k = c(1, 5, 10), rule = "any", bonferroni = TRUE, bf = FALSE)
 
-# Plots and a LaTeX table (needs the ggplot2 and ggtext packages for the plots).
+# Plots and a LaTeX table (needs the ggplot2, ggtext and patchwork packages for the plots).
 g <- power_grid(n = c(5, 10, 20, 100), k = 1:30)
 plot(g)                      # power curves
 plot(g, type = "heatmap")    # heatmap
 latex_table(g, k = c(1, 15, 30))
+
+# A partly correct theory: 3 of 30 predictions violated, agreement of test and Bayes factor.
+v <- violated_predictions(n = c(20, 100, 500), k = 30, m = 3, theta_v = c(0.3, 0.45))
+plot(v)
 
 # Distribution of the joint Bayes factor at one sample size.
 d <- bf_distribution(n = 17, k = 30)
@@ -113,7 +117,9 @@ reproduce them.
 - Exact distribution of the joint Bayes factor at one sample size
   (`bf_distribution()`)
 - Power curves, heatmaps, violin/box plots of Bayes factor distributions, and
-  the accumulation of evidence (`plot()` methods)
+  the accumulation of evidence and violated predictions (`plot()` methods)
+- Partly correct theories: how often the joint Bayes factor and the frequentist
+  test agree when some predictions are violated (`violated_predictions()`)
 - LaTeX (`booktabs`) table export (`latex_table()`)
 
 ## Citation

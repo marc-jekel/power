@@ -141,6 +141,49 @@ d
 plot(d, which = "ha_ubm")
 ```
 
+## A partly correct theory: violated predictions
+
+A theory can imply many predictions of which some hold and some do not. Take
+30 joint predictions of the form $H_0: \theta \le 0.5$ versus
+$H_A: \theta > 0.5$, where 27 predictions are correct ($\theta_A = 0.6$) and
+three are violated, with a true proportion $\theta_v$ below 0.5.
+`violated_predictions()` gives, for every combination of the number of violated
+predictions `m`, their true proportion `theta_v` (the strength of the
+violation) and the sample size `n`, the exact distribution of
+$BF(jH_A \text{ vs } UBM)$ and the probabilities with which the Bayes factor and
+a frequentist test decide for $jH_A$. Nothing is simulated.
+
+```{r violations-table}
+v <- violated_predictions(n = c(20, 100, 500, 1000), k = 30, m = 3,
+                          theta_v = c(0.2, 0.3, 0.4, 0.45))
+v[v$n == 100, c("m", "theta_v", "n", "median_log10", "p_bf", "agree", "disagree")]
+```
+
+At $N = 100$ the median of $\log_{10} BF(jH_A \text{ vs } UBM)$ is about $-21$ for
+$\theta_v = 0.20$ and about $-6$ for $\theta_v = 0.30$: the evidence against
+the three violated predictions overwhelms the evidence for the 27 correct ones.
+When the violation is slight ($\theta_v = 0.40, 0.45$) the correct predictions
+absorb it, and the Bayes factor supports $jH_A$ even though $jH_A$ is false;
+only with larger samples does the evidence turn against it.
+
+```{r figure-violations, fig.width = 7, fig.height = 5.6, eval = requireNamespace("ggplot2", quietly = TRUE) && requireNamespace("ggtext", quietly = TRUE) && requireNamespace("patchwork", quietly = TRUE)}
+plot(v)
+```
+
+Each block shows one number of violated predictions. In the left panel every row
+is one sample size (darker is larger), grouped by $\theta_v$; the dashed line is
+the threshold $\tau = 10$. The right panel gives the probability that the
+Bayes factor and the frequentist test **disagree**: the Bayes factor exceeds $\tau$
+but not all tests are significant (`bf_only`), or all tests are significant but
+the Bayes factor does not exceed $\tau$ (`test_only`). `agree` is the
+probability that both reach the same decision. `plot(v, show = "agree")` shows
+the agreement instead, `plot(v, show = "bf_only")` only the first kind of
+disagreement, the one used in the manuscript.
+
+The same function handles the two-group design (`design = "two_group"`; then
+`theta_v` is the true difference between the groups), several values of `m`,
+the disjunction (`rule = "any"`) and the Bonferroni correction.
+
 ## Table 6: treatment-versus-control conditions
 
 The two-group design: conventional power (top) and Bayes factor power
