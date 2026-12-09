@@ -1773,13 +1773,15 @@ input[type=number] {
 }
 .card-hyp-badge { margin-bottom: 0.8rem; border-radius: 6px; border-bottom: 0; }
 .scenario-card .metric-label { min-height: 3.4em; }
-.scenario-card div.card-table-section { min-height: 15.8rem; }
+.scenario-card div.card-table-section { min-height: 15.8rem; margin-bottom: 0.55rem; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
-.card-button-row-one { display: block; margin-bottom: 0.8rem; }
+.scenario-card > .card-body:last-child { gap: 0 !important; }
+.scenario-card .card-section, .scenario-card .metric-grid, .scenario-card .card-hyp-badge { margin-bottom: 0.55rem; }
+.card-button-row-one { display: block; margin-bottom: 0.2rem; }
 .card-button-row-one .card-btn { width: 100%; }
-.card-single-group { margin-top: 1rem; border-top: 1px solid #e2e8f0; padding-top: 0.7rem; }
+.card-single-group { margin-top: 0.6rem; border-top: 1px solid #e2e8f0; padding-top: 0.7rem; }
 .card-single-title { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.09em; color: #334155; font-weight: 700; margin-bottom: 0.52rem; }
 .scenario-card .card-table-section > .card-section-title { min-height: 0; }
 .card-hyp-label { font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.06em; }
