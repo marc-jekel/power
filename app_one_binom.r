@@ -465,7 +465,7 @@ make_card <- function(id_prefix, title,
     div(
       class = "card-section card-table-section",
       div(class = "card-section-title",
-          if (n_conditions > 1) paste0("Joint Bayes factors, predictions 1 to ", n_conditions) else "Bayes factors"),
+          if (n_conditions > 1) "Joint Bayes factors" else "Bayes factors"),
       make_bf_summary_table(
         mean_bf_h0 = mean_bf_h0,
         mean_bf_ha = mean_bf_ha,
@@ -1633,7 +1633,7 @@ body {
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
 .scenario-card .card-button-row { margin-top: auto; }
-.scenario-card .card-table-section > .card-section-title { min-height: 3.2em; }
+.scenario-card .card-table-section > .card-section-title { min-height: 0; }
 .card-hyp-label {
   font-size: 10px;
   font-weight: 700;
