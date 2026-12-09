@@ -3096,12 +3096,12 @@ make_gg_violin <- function(vals, html_title, fill_col, line_col, log_thr,
   lbl_hjust    <- if (thr_on_right) 0    else 1
 
   if (!is.na(pct_above))
-    p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.32,
-                               label = pct_above, hjust = lbl_hjust, size = 3.1,
+    p <- p + ggplot2::annotate("richtext", y = lbl_y, x = 0.32,
+                               label = pct_above, hjust = lbl_hjust, fill = grDevices::adjustcolor("white", 0.9), label.color = NA, label.padding = grid::unit(2, "pt"), size = 3.1,
                                color = "#0b5c55", fontface = "italic")
   if (!is.na(pct_below))
-    p <- p + ggplot2::annotate("text", y = lbl_y, x = 0.20,
-                               label = pct_below, hjust = lbl_hjust, size = 3.1,
+    p <- p + ggplot2::annotate("richtext", y = lbl_y, x = 0.20,
+                               label = pct_below, hjust = lbl_hjust, fill = grDevices::adjustcolor("white", 0.9), label.color = NA, label.padding = grid::unit(2, "pt"), size = 3.1,
                                color = "#78350f", fontface = "italic")
   p
 }
