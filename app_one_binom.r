@@ -744,6 +744,7 @@ ui <- page_sidebar(
   tags$head(
     tags$style(HTML(share_css)),
     tags$script(HTML(share_js)),
+    tags$script(HTML("(function(){ function c(){ var m=document.querySelector('.bslib-sidebar-layout > .main'); if(!m) return; var r=m.getBoundingClientRect(); document.documentElement.style.setProperty('--compute-x', (r.left + r.width/2) + 'px'); } window.addEventListener('resize', c); document.addEventListener('transitionend', c, true); setInterval(c, 250); document.addEventListener('DOMContentLoaded', c); })();")),
     tags$style(HTML("
 :root {
   --bg: #f6f8f8;
@@ -1679,7 +1680,7 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .nav-tabs { border-bottom: 1px solid #e2e6ee !important; }
 .nav-tabs .nav-link { font-size: 0.92rem; }
 /* floating, centred compute button (as the Go button in the Fairy app) */
-#simulate_data, #nf_run, #vi_run { position: fixed !important; bottom: 24px; left: calc(50% + var(--bslib-sidebar-width, 250px) / 2); transform: translateX(-50%); z-index: 1040; font-size: 1.1rem !important; padding: 12px 40px !important; border-radius: 999px !important; box-shadow: 0 6px 22px rgba(11,92,85,.38) !important; }
+#simulate_data, #nf_run, #vi_run { position: fixed !important; bottom: 24px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; font-size: 1.1rem !important; padding: 12px 40px !important; border-radius: 999px !important; box-shadow: 0 6px 22px rgba(11,92,85,.38) !important; }
 #simulate_data:hover, #nf_run:hover, #vi_run:hover { transform: translateX(-50%) translateY(-1px); }
 .bslib-sidebar-layout > .main { padding-bottom: 5.5rem !important; }
 .vi-group { border: 1px solid #e2e6ee; border-radius: 10px; padding: 8px 12px 4px; margin: 0 0 10px; background: #fff; max-width: 1100px; }
