@@ -744,6 +744,15 @@ ui <- page_sidebar(
   tags$head(
     tags$style(HTML(share_css)),
     tags$script(HTML(share_js)),
+    tags$script(HTML("(function(){ var t0=0, on=false, stage='', timer=null, el=null;
+function txt(){ var s=Math.round((Date.now()-t0)/1000); var kk=$('#n_cols').val(), rr=$('#n_rows').val(); var info=''; if(on==='simulate_data') info='k = '+kk+', '+rr+' scenario'+(rr==1?'':'s'); else if(on==='nf_run') info='k = '+kk; return {t: stage==='render' ? 'Rendering the results \\u2026' : 'Computing the results \\u2026', s: info + (info?' \\u00b7 ':'') + s + ' s'}; }
+function draw(){ if(!el) return; var x=txt(); el.querySelector('.bw-t').textContent=x.t; el.querySelector('.bw-s').textContent=x.s; }
+function show(id){ on=id; stage='compute'; t0=Date.now(); if(!el){ el=document.createElement('div'); el.id='busy-window'; el.innerHTML='<div class=\"bw-spin\"></div><div><div class=\"bw-t\"></div><div class=\"bw-s\"></div><div class=\"bw-h\">The result cards appear when this window closes. Large k or many scenarios can take a minute.</div></div>'; document.body.appendChild(el);} el.classList.remove('done'); el.querySelector('.bw-h').textContent='The result cards appear when this window closes. Large k or many scenarios can take a minute.'; el.style.display='flex'; draw(); clearInterval(timer); timer=setInterval(draw,500); }
+function hide(){ if(!on) return; on=false; clearInterval(timer); if(!el) return; el.classList.add('done'); el.querySelector('.bw-t').textContent='Results are ready'; el.querySelector('.bw-s').textContent=''; el.querySelector('.bw-h').textContent=''; setTimeout(function(){ if(!on){ el.style.display='none'; el.classList.remove('done'); } }, 1100); }
+document.addEventListener('click', function(e){ var b=e.target.closest&&e.target.closest('#simulate_data, #nf_run'); if(b) show(b.id); }, true);
+$(document).on('shiny:value', function(){ if(on){ stage='render'; draw(); } });
+$(document).on('shiny:idle', function(){ if(on) setTimeout(function(){ if(on && !$('html').hasClass('shiny-busy')) hide(); }, 400); });
+})();")),
     tags$script(HTML("(function(){ function c(){ var m=document.querySelector('.bslib-sidebar-layout > .main'); if(!m) return; var r=m.getBoundingClientRect(); document.documentElement.style.setProperty('--compute-x', (r.left + r.width/2) + 'px'); } window.addEventListener('resize', c); document.addEventListener('transitionend', c, true); setInterval(c, 250); document.addEventListener('DOMContentLoaded', c); })();")),
     tags$style(HTML("
 :root {
@@ -1699,6 +1708,14 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .dock-after.on { display: contents; }
 .compute-dock .dropdown-menu { margin-bottom: 16px !important; }
 .compute-dock .dock-btn, .compute-dock .dropdown > .btn { border-radius: 999px; padding: 6px 14px; }
+#busy-window { position: fixed; z-index: 10400; left: var(--compute-x, 50%); top: 42%; transform: translate(-50%, -50%); display: none; align-items: center; gap: 16px; background: #fff; border: 1px solid #e2e6ee; border-radius: 16px; padding: 18px 26px; box-shadow: 0 14px 44px rgba(16,24,40,.22); pointer-events: none; max-width: 440px; }
+#busy-window.done .bw-spin { border-color: #0b5c55; animation: none; position: relative; }
+#busy-window.done .bw-spin::after { content: '\\2713'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%); color: #0b5c55; font-weight: 700; }
+#busy-window .bw-t { font-size: 1.05rem; font-weight: 600; color: #1f2430; }
+#busy-window .bw-s { font-size: 0.85rem; color: #0b5c55; margin-top: 2px; }
+#busy-window .bw-h { font-size: 0.78rem; color: #667085; margin-top: 6px; }
+.bw-spin { width: 28px; height: 28px; border: 3px solid #cfe3de; border-top-color: #0b5c55; border-radius: 50%; animation: bwspin 0.8s linear infinite; flex: none; }
+@keyframes bwspin { to { transform: rotate(360deg); } }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
