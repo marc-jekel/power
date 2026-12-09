@@ -708,12 +708,18 @@ ui <- page_sidebar(
           tags$span("At least one test significant (disjunction)", style = "font-size:13px;")
         ),
         choiceValues = list("all", "any"), selected = "all"),
-      checkboxInput("use_bonferroni", "Bonferroni correction", value = FALSE),
-      conditionalPanel(condition = "input.main_tabs !== 'violations'", uiOutput("nf_ha_vol_ui")),
 
       div(class = "sidebar-divider")
     ),
 
+    conditionalPanel(
+      condition = "input.main_tabs !== 'hypotheses'",
+      tags$details(class = "sidebar-more",
+        tags$summary("More options"),
+        conditionalPanel(condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size' || input.main_tabs === 'violations'",
+          checkboxInput("use_bonferroni", "Bonferroni correction", value = FALSE),
+          conditionalPanel(condition = "input.main_tabs !== 'violations'", uiOutput("nf_ha_vol_ui"))
+        ),
     conditionalPanel(
       condition = "input.main_tabs === 'power_analysis' || input.main_tabs === 'sample_size' || input.main_tabs === 'violations'",
       div(class = "sidebar-section-title", "Advanced"),
@@ -782,6 +788,8 @@ ui <- page_sidebar(
           HTML("Number of integration points used to evaluate P(θ<sub>t</sub> &gt; θ<sub>c</sub> + ε | data). When set to <em>auto</em>, G = max(2048, 32×√n) adapts to sample size. Larger G reduces integration error but increases computation time.")),
 
       div(class = "sidebar-divider")
+    )
+      )
     ),
 
     conditionalPanel(
@@ -790,8 +798,8 @@ ui <- page_sidebar(
     ),
     div(class = "sidebar-section-title", "Session"),
     div(class = "session-btn-group",
-      downloadButton("save_session", "Save", class = "btn-session-save"),
-      actionButton("share_open", tagList(icon("share-nodes"), " Share link / QR code"), class = "btn-session-save"),
+      downloadButton("save_session", "Save", class = "btn-session-save", title = "Save session (.rds)"),
+      actionButton("share_open", tagList(icon("share-nodes"), " Share"), class = "btn-session-save", title = "Share link / QR code"),
       tags$span(class = "pw-share-hidden", downloadLink("qr_png", "")),
       div(class = "session-restore-wrap",
         fileInput("restore_session", NULL, accept = ".rds", width = "100%",
@@ -1767,6 +1775,15 @@ input[type=number] {
 .hyp-tab-shell table th, .hyp-tab-shell table td { border-bottom: 1px solid #e2e8f0; }
 
 /* ---------- Card hypothesis badge ---------- */
+.dropdown-menu .dropdown-item.btn, .dropdown-menu .dropdown-item.shiny-download-link { display: block; width: 100%; text-align: left; border: 0; background: transparent; font-size: 0.82rem; padding: 5px 14px; color: #1f2a37; }
+.dropdown-menu .dropdown-item:hover { background: #f1f5f9; }
+.session-btn-group { flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 6px !important; }
+.session-btn-group .btn-session-save { width: auto; }
+.session-btn-group .session-restore-wrap { width: auto; }
+.session-btn-group .session-restore-wrap .input-group-btn { width: auto; }
+.session-btn-group .session-restore-wrap .input-group-btn .btn { width: auto; }
+.sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
+.sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
   display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
   padding: 6px 12px 8px; background: #f8fafc; border-bottom: 1px solid #e9eef2;
@@ -2685,18 +2702,17 @@ var ctx = overlay.getContext('2d');
           shinyjs::hidden(div(id = "stale_warning",
             style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#78350f; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
             icon("triangle-exclamation"), "Outdated — recompute")),
-          tags$div(class = "btn-sep"),
-          actionButton("show_all_plots",
-            tagList(icon("chart-line"), " Power curves"),
-            class = "btn btn-outline-secondary btn-sm"),
-          actionButton("show_heatmap",
-            tagList(icon("th"), " Power heatmap"),
-            class = "btn btn-outline-secondary btn-sm"),
-          tags$div(class = "btn-sep"),
-          downloadButton("download_results", "Save CSV",
-            class = "btn btn-outline-secondary btn-sm"),
-          downloadButton("download_results_docx", "Save PDF + LaTeX",
-            class = "btn btn-outline-secondary btn-sm")
+          tags$div(class = "dropdown d-inline-block",
+            tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
+                        icon("chart-line"), " Plots & export"),
+            tags$ul(class = "dropdown-menu",
+              tags$li(actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"), class = "dropdown-item")),
+              tags$li(actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"), class = "dropdown-item")),
+              tags$li(tags$hr(class = "dropdown-divider")),
+              tags$li(downloadButton("download_results", "Save CSV", class = "dropdown-item")),
+              tags$li(downloadButton("download_results_docx", "Save PDF + LaTeX", class = "dropdown-item"))
+            )
+          )
         ),
         div(class = "power-controls-row2 power-options-line",
           div(class = "scenarios-inline",
@@ -3869,10 +3885,10 @@ server <- function(input, output, session) {
       if (identical(rel, "≥")) true_diff <= h1_ref + 1e-9 else true_diff >= h1_ref - 1e-9
     }, logical(1))
     wrong_side_div <- if (any(bad) && active_tab != "data_analysis") {
-      div(class = "wrong-side-warning",
+      tags$details(class = "wrong-side-warning",
           style = "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0c4a6e;",
-        icon("circle-info"),
-        HTML(paste0(" <strong>Not a power analysis</strong> (prediction",
+        tags$summary(style = "cursor:pointer; font-weight:600;", icon("circle-info"), " Not a power analysis"),
+        HTML(paste0(" (prediction",
                     if (sum(bad) > 1) "s" else "", " ",
                     paste(which(bad), collapse = ", "),
                     "): the assumed θ_t − θ_c lies outside H<sub>A</sub>. The results show how likely the data are to support H<sub>A</sub> (Bayes factor support) or to reach significance although H<sub>A</sub> is false."))
@@ -3958,9 +3974,9 @@ server <- function(input, output, session) {
       else if (!is.null(repeat_hint)) paste0(" To reach τ you could add ", repeat_hint, ".")
       else if (!is.null(single_cond)) paste0(" One additional prediction with ", single_cond, " (or more extreme) would reach τ.")
       else ""
-      div(id = "tau_warning", class = "tau-warning",
+      tags$details(id = "tau_warning", class = "tau-warning",
           style = "margin-bottom:4px; padding:6px 8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:5px; font-size:11px; color:#991b1b;",
-        icon("triangle-exclamation"),
+        tags$summary(style = "cursor:pointer; font-weight:600;", icon("triangle-exclamation"), " τ cannot be reached"),
         HTML(paste0(" τ = ", fmt(thr), " exceeds the maximum possible ", crit_lbl, " of ", fmt(max_bf, digits = 4),
                     ". No sample size will reach this target for this hypothesis pair.", hint_body))
       )
@@ -3972,16 +3988,16 @@ server <- function(input, output, session) {
     note_style <- "margin-bottom:4px; padding:6px 8px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:5px; font-size:11px; color:#0c4a6e;"
     bonf_div <- if (n_pred > 1 && active_tab %in% c("power_analysis", "sample_size")) {
       if (rule_any) {
-        div(class = "bonferroni-note", style = note_style,
-          icon("circle-info"),
-          HTML(paste0(" <strong>At least one test significant (disjunction).</strong> Every test is another chance to reject the joint null, so the familywise Type I error rate grows with k",
+        tags$details(class = "bonferroni-note", style = note_style,
+          tags$summary(style = "cursor:pointer; font-weight:600;", icon("circle-info"), " Disjunction and the error rate"),
+          HTML(paste0(" Every test is another chance to reject the joint null, so the familywise Type I error rate grows with k",
                       if (isTRUE(input$use_bonferroni)) "; Bonferroni (α/k) is ticked to keep it at α (<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)."
                       else paste0(": without correction it is 1 &minus; (1 &minus; α)<sup>k</sup> ", "(<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)", "."),
                       " Bayes factor results are unchanged: they always refer to all predictions holding jointly.")))
       } else if (isTRUE(input$use_bonferroni)) {
-        div(class = "bonferroni-note", style = note_style,
-          icon("circle-info"),
-          HTML(" <strong>Bonferroni is not needed here.</strong> Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)."))
+        tags$details(class = "bonferroni-note", style = note_style,
+          tags$summary(style = "cursor:pointer; font-weight:600;", icon("circle-info"), " Bonferroni is not needed here"),
+          HTML(" Conventional power is for an all-tests-significant (conjunction) test: the joint null is rejected only if every test is significant, so the Type I error rate stays at α without any correction (<a href='https://doi.org/10.1007/s11229-021-03276-4' target='_blank' rel='noopener' style='color:inherit; text-decoration:underline;'>Rubin, 2021</a>)."))
       } else NULL
     } else NULL
 
