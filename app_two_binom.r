@@ -1825,8 +1825,8 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .nav-tabs { border-bottom: 1px solid #e2e6ee !important; }
 .nav-tabs .nav-link { font-size: 0.92rem; }
 /* floating, centred compute button (as the Go button in the Fairy app) */
-#simulate_data, #nf_run, #vi_run { position: fixed !important; bottom: 24px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; font-size: 1.1rem !important; padding: 12px 40px !important; border-radius: 999px !important; box-shadow: 0 6px 22px rgba(11,92,85,.38) !important; }
-#simulate_data:hover, #nf_run:hover, #vi_run:hover { transform: translateX(-50%) translateY(-1px); }
+#nf_run, #vi_run { position: fixed !important; bottom: 24px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; font-size: 1.1rem !important; padding: 12px 40px !important; border-radius: 999px !important; box-shadow: 0 6px 22px rgba(11,92,85,.38) !important; }
+#nf_run:hover, #vi_run:hover { transform: translateX(-50%) translateY(-1px); }
 .bslib-sidebar-layout > .main { padding-bottom: 5.5rem !important; }
 .vi-group { border: 1px solid #e2e6ee; border-radius: 10px; padding: 8px 12px 4px; margin: 0 0 10px; background: #fff; max-width: 1100px; }
 .vi-group-title { font-size: 0.8rem; color: #667085; margin-bottom: 4px; }
@@ -1838,6 +1838,10 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .scenario-card .card-table-section table td, .scenario-card .card-table-section table th { white-space: nowrap !important; font-size: 0.76rem !important; padding-left: 5px !important; padding-right: 5px !important; }
 .scenario-card .metric-label { min-height: 5.6em !important; font-size: 0.7rem !important; }
 .scenario-card .metric-label small, .scenario-card .metric-label .metric-sub { display: block; white-space: nowrap; }
+.compute-dock { position: fixed; bottom: 22px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.94); padding: 7px 12px; border-radius: 999px; box-shadow: 0 6px 22px rgba(11,92,85,.28); }
+.compute-dock #simulate_data { position: static !important; transform: none !important; box-shadow: none !important; }
+.compute-dock .dropdown-menu { margin-bottom: 16px !important; }
+.compute-dock .dock-btn, .compute-dock .dropdown > .btn { border-radius: 999px; padding: 6px 14px; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
@@ -2753,22 +2757,23 @@ var ctx = overlay.getContext('2d');
       uiOutput("card_grid_header"),
       div(class = "power-controls",
         div(class = "power-controls-row1",
-          actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
-                       class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+          div(class = "compute-dock",
+            actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
+                                   class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+            actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"), class = "btn btn-outline-secondary btn-sm dock-btn"),
+            actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"), class = "btn btn-outline-secondary btn-sm dock-btn"),
+            tags$div(class = "dropdown dropup d-inline-block",
+              tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
+                          icon("download"), " Export"),
+              tags$ul(class = "dropdown-menu",
+                tags$li(downloadButton("download_results", "Save CSV", class = "dropdown-item")),
+                tags$li(downloadButton("download_results_docx", "Save PDF + LaTeX", class = "dropdown-item"))
+              )
+            )
+          ),
           shinyjs::hidden(div(id = "stale_warning",
             style = "display:flex; align-items:center; gap:4px; font-size:11px; color:#78350f; white-space:nowrap; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; animation:blink5 2.5s step-start 1 forwards;",
-            icon("triangle-exclamation"), "Outdated — recompute")),
-          tags$div(class = "dropdown d-inline-block",
-            tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
-                        icon("chart-line"), " Plots & export"),
-            tags$ul(class = "dropdown-menu",
-              tags$li(actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"), class = "dropdown-item")),
-              tags$li(actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"), class = "dropdown-item")),
-              tags$li(tags$hr(class = "dropdown-divider")),
-              tags$li(downloadButton("download_results", "Save CSV", class = "dropdown-item")),
-              tags$li(downloadButton("download_results_docx", "Save PDF + LaTeX", class = "dropdown-item"))
-            )
-          )
+            icon("triangle-exclamation"), "Outdated — recompute"))
         ),
         div(class = "power-controls-row2 power-options-line",
           div(class = "scenarios-inline",
