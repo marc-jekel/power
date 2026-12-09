@@ -1688,6 +1688,10 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .vi-combo .vi-group-title { color: #0b5c55; }
 .vi-grid-combo { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) !important; align-items: end; }
 .vi-times { font-size: 1.4rem; color: #0b5c55; padding-bottom: 12px; line-height: 1; }
+/* keep numbers on one line and tiles aligned across cards */
+.scenario-card .card-table-section table td, .scenario-card .card-table-section table th { white-space: nowrap !important; font-size: 0.76rem !important; padding-left: 5px !important; padding-right: 5px !important; }
+.scenario-card .metric-label { min-height: 5.6em !important; font-size: 0.7rem !important; }
+.scenario-card .metric-label small, .scenario-card .metric-label .metric-sub { display: block; white-space: nowrap; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
