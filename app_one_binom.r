@@ -437,26 +437,6 @@ make_card <- function(id_prefix, title,
     ),
 
     div(
-      class = "card-hyp-badge",
-      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", "Assumed"),
-        tags$span(class = "card-hyp-val", HTML(paste0(" θ<sub>A</sub>=", fmt_prob(h1_value))))
-      ),
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", HTML("H<sub>A</sub>")),
-        tags$span(class = "card-hyp-val", paste0(" θ ", h1_relation, " ", nf_fmt_ref(shift_ref_by_wiggle(h1_boundary, h1_relation, offset), h0_boundary)))
-      ),
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", "H₀"),
-        tags$span(class = "card-hyp-val", paste0(" θ ", h0_relation, " ", nf_fmt_ref(h0_boundary, h1_boundary)))
-      )
-    ),
-
-    div(
       class = "metric-grid",
       metric_tile(freq_label, fmt_prob(power_value), "blue"),
       metric_tile(bf_label, fmt_prob(bf_val), "green")
@@ -474,6 +454,26 @@ make_card <- function(id_prefix, title,
         median_bf_ha = median_bf_ha,
         median_bf_ratio = median_bf_ratio,
         joint = n_conditions > 1
+      )
+    ),
+
+    div(
+      class = "card-hyp-badge",
+      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "Assumed"),
+        tags$span(class = "card-hyp-val", HTML(paste0(" θ<sub>A</sub>=", fmt_prob(h1_value))))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", HTML("H<sub>A</sub>")),
+        tags$span(class = "card-hyp-val", paste0(" θ ", h1_relation, " ", nf_fmt_ref(shift_ref_by_wiggle(h1_boundary, h1_relation, offset), h0_boundary)))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "H₀"),
+        tags$span(class = "card-hyp-val", paste0(" θ ", h0_relation, " ", nf_fmt_ref(h0_boundary, h1_boundary)))
       )
     ),
 
@@ -1627,8 +1627,9 @@ body {
   font-size: 12px;
   line-height: 1.4;
 }
-.card-hyp-badge { min-height: 5.6em; align-content: center; }
+.card-hyp-badge { min-height: 5.6em; align-content: center; margin-bottom: 0.8rem; border-radius: 6px; border-bottom: 0; }
 .scenario-card .metric-label { min-height: 3.4em; }
+.scenario-card div.card-table-section { min-height: 15.8rem; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }

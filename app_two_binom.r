@@ -470,26 +470,6 @@ make_card <- function(id_prefix, title,
     ),
     
     div(
-      class = "card-hyp-badge",
-      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", "Assumed"),
-        tags$span(class = "card-hyp-val", paste0(" θ_t=", fmt(p_exp_value), " | θ_c=", fmt(p_ctrl_value)))
-      ),
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", HTML("H<sub>A</sub>")),
-        tags$span(class = "card-hyp-val", paste0(" θ_t − θ_c ", h1_relation, " ", nf_fmt_ref(shift_ref_by_wiggle(h1_ref, h1_relation, offset), h0_ref)))
-      ),
-      tags$span(class = "card-hyp-sep", "|"),
-      tags$span(style = "white-space:nowrap;",
-        tags$span(class = "card-hyp-label", "H₀"),
-        tags$span(class = "card-hyp-val", paste0(" θ_t − θ_c ", h0_relation, " ", nf_fmt_ref(h0_ref, h1_ref)))
-      )
-    ),
-    
-    div(
       class = "metric-grid",
       metric_tile(freq_label, fmt(power_value), "blue"),
       metric_tile(
@@ -520,6 +500,26 @@ make_card <- function(id_prefix, title,
       )
     ),
 
+    div(
+      class = "card-hyp-badge",
+      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "Assumed"),
+        tags$span(class = "card-hyp-val", paste0(" θ_t=", fmt(p_exp_value), " | θ_c=", fmt(p_ctrl_value)))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", HTML("H<sub>A</sub>")),
+        tags$span(class = "card-hyp-val", paste0(" θ_t − θ_c ", h1_relation, " ", nf_fmt_ref(shift_ref_by_wiggle(h1_ref, h1_relation, offset), h0_ref)))
+      ),
+      tags$span(class = "card-hyp-sep", "|"),
+      tags$span(style = "white-space:nowrap;",
+        tags$span(class = "card-hyp-label", "H₀"),
+        tags$span(class = "card-hyp-val", paste0(" θ_t − θ_c ", h0_relation, " ", nf_fmt_ref(h0_ref, h1_ref)))
+      )
+    ),
+    
     if (n_conditions > 1) tags$details(
       class = "card-section card-table-section card-details",
       tags$summary(class = "card-section-title", "This prediction alone (not joint)"),
@@ -1771,8 +1771,9 @@ input[type=number] {
   padding: 6px 12px 8px; background: #f8fafc; border-bottom: 1px solid #e9eef2;
   font-size: 12px; line-height: 1.4;
 }
-.card-hyp-badge { min-height: 5.6em; align-content: center; }
+.card-hyp-badge { min-height: 5.6em; align-content: center; margin-bottom: 0.8rem; border-radius: 6px; border-bottom: 0; }
 .scenario-card .metric-label { min-height: 3.4em; }
+.scenario-card div.card-table-section { min-height: 15.8rem; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
