@@ -488,10 +488,10 @@ make_card <- function(id_prefix, title,
       metric_tile(
         if (identical(pa_bf_type, "ha_vs_h0")) {
           if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs H<sub>0</sub>) > ", fmt(bf_threshold))
-          else                   paste0("Probability BF(jH<sub>A</sub> vs jH<sub>0</sub>) > ", fmt(bf_threshold), "<br><span style='font-weight:400;'>(predictions 1 to ", n_conditions, ")</span>")
+          else                   paste0("Probability BF(jH<sub>A</sub> vs jH<sub>0</sub>) > ", fmt(bf_threshold), "<br><span style='font-weight:400;'>(Predictions 1 to ", n_conditions, ")</span>")
         } else {
           if (n_conditions == 1) paste0("Probability BF(H<sub>A</sub> vs UBM) > ", fmt(bf_threshold))
-          else                   paste0("Probability BF(jH<sub>A</sub> vs UBM) > ", fmt(bf_threshold), "<br><span style='font-weight:400;'>(predictions 1 to ", n_conditions, ")</span>")
+          else                   paste0("Probability BF(jH<sub>A</sub> vs UBM) > ", fmt(bf_threshold), "<br><span style='font-weight:400;'>(Predictions 1 to ", n_conditions, ")</span>")
         },
         fmt(if (identical(pa_bf_type, "ha_vs_h0")) prop_above_threshold_ratio else prop_above_threshold),
         "green"
@@ -4285,7 +4285,7 @@ server <- function(input, output, session) {
     head <- if (inside) "Power: " else "Probability "
     what <- if (rule_any) "at least one of first " else "all of first "
     if (html) return(paste0(head, if (rule_any) "at least one test significant" else "all tests significant",
-                            "<br><span style='font-weight:400;'>(predictions 1 to ", n_pred, ")</span>"))
+                            "<br><span style='font-weight:400;'>(Predictions 1 to ", n_pred, ")</span>"))
     paste0(head, what, if (upto) n_pred else "k", " tests significant")
   }
   freq_full_name   <- function(n_pred, upto = FALSE) {
