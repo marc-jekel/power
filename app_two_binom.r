@@ -2717,7 +2717,7 @@ var ctx = overlay.getContext('2d');
           numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
           textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "3", placeholder = "e.g. 1, 3, 5"),
           numericInput("vi_theta_c", HTML("True &theta; of control group"), value = 0.5, min = 0.001, max = 0.999, step = 0.01),
-          numericInput("vi_theta_a", HTML("True &theta; of treatment group (correct)"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
+          numericInput("vi_theta_a", HTML("True &theta; of treatment group in correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
           textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)"), tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
           numericInput("vi_delta0", HTML("Cutoff &delta;<sub>0</sub> (H<sub>A</sub>: &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> &gt; &delta;<sub>0</sub>)"), value = 0, min = -0.99, max = 0.99, step = 0.01),
           textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
