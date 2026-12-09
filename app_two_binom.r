@@ -508,7 +508,7 @@ make_card <- function(id_prefix, title,
 
     div(
       class = "card-single-group",
-      div(class = "card-single-title", if (n_conditions > 1) "Single prediction (not joint)" else "This prediction"),
+      if (n_conditions > 1) div(class = "card-single-title", "Single prediction (not joint)"),
     div(
         class = "card-hyp-badge",
         tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
@@ -1773,7 +1773,7 @@ input[type=number] {
 }
 .card-hyp-badge { margin-bottom: 0.8rem; border-radius: 6px; border-bottom: 0; }
 .scenario-card .metric-label { min-height: 3.4em; }
-.scenario-card div.card-table-section { min-height: 15.8rem; margin-bottom: 0.55rem; }
+.scenario-card div.card-table-section { margin-bottom: 0.55rem; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
