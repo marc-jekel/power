@@ -1695,6 +1695,8 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .scenario-card .metric-label small, .scenario-card .metric-label .metric-sub { display: block; white-space: nowrap; }
 .compute-dock { position: fixed; bottom: 22px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.94); padding: 7px 12px; border-radius: 999px; box-shadow: 0 6px 22px rgba(11,92,85,.28); }
 .compute-dock #simulate_data { position: static !important; transform: none !important; box-shadow: none !important; }
+.dock-after { display: none; }
+.dock-after.on { display: contents; }
 .compute-dock .dropdown-menu { margin-bottom: 16px !important; }
 .compute-dock .dock-btn, .compute-dock .dropdown > .btn { border-radius: 999px; padding: 6px 14px; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
@@ -2570,6 +2572,7 @@ if (window.Shiny) {
           div(class = "compute-dock",
             actionButton("simulate_data", tagList(icon("bolt"), " Compute results"),
                                    class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+            div(id = "dock_after", class = "dock-after",
             actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"), class = "btn btn-outline-secondary btn-sm dock-btn"),
             actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"), class = "btn btn-outline-secondary btn-sm dock-btn"),
             tags$div(class = "dropdown dropup d-inline-block",
@@ -2579,6 +2582,7 @@ if (window.Shiny) {
                 tags$li(downloadButton("download_results", "Save CSV", class = "dropdown-item")),
                 tags$li(downloadButton("download_results_docx", "Save PDF + LaTeX", class = "dropdown-item"))
               )
+            )
             )
           ),
           shinyjs::hidden(div(id = "stale_warning",
@@ -3521,6 +3525,7 @@ server <- function(input, output, session) {
 
   results_valid <- reactiveVal(FALSE)
   has_results <- reactiveVal(FALSE)
+  observe(shinyjs::toggleClass("dock_after", "on", condition = isTRUE(has_results())))
   observe({
     ids <- c("show_all_plots", "show_heatmap", "download_results", "download_results_docx")
     if (has_results()) lapply(ids, shinyjs::enable) else lapply(ids, shinyjs::disable)
