@@ -557,6 +557,9 @@ share_css <- r"---(
 .pw-qr-svg svg { width: min(70vmin, 420px); height: auto; display: block; }
 .pw-qr-note { font-size: 12px; color: #475569; text-align: center; max-width: 360px; }
 .pw-qr-link { font-size: 12px; color: #1a5fb4; word-break: break-all; max-width: 380px; text-align: center; }
+.pw-qr-wait { flex-direction: row; align-items: center; gap: 12px; padding: 18px 24px; font-size: 14px; color: #334155; }
+.pw-qr-spin { width: 18px; height: 18px; border: 2px solid #cbd5e1; border-top-color: #0b5c55; border-radius: 50%; animation: pwqrspin 0.8s linear infinite; }
+@keyframes pwqrspin { to { transform: rotate(360deg); } }
 .pw-qr-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .pw-qr-btns button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f1f5f9; color: #1f2430; cursor: pointer; }
 .pw-qr-btns button:hover { background: #e2e8f0; }
@@ -612,6 +615,19 @@ share_js <- r"---(
     });
   }
   function closeQr() { var q = document.getElementById('pw-qr-overlay'); if (q) q.remove(); }
+  // immediate feedback while the server builds the link and the QR code
+  document.addEventListener('click', function(e) {
+    if (!(e.target.closest && e.target.closest('#share_open'))) return;
+    closeQr();
+    var o = document.createElement('div'); o.id = 'pw-qr-overlay'; o.className = 'pw-qr-overlay';
+    var card = document.createElement('div'); card.className = 'pw-qr-card pw-qr-wait';
+    var sp = document.createElement('div'); sp.className = 'pw-qr-spin';
+    var tx = document.createElement('div'); tx.textContent = 'Creating link and QR code \u2026';
+    card.appendChild(sp); card.appendChild(tx); o.appendChild(card); document.body.appendChild(o);
+    o.addEventListener('click', function(ev) { if (ev.target === o) closeQr(); });
+    setTimeout(function() { var w = document.querySelector('.pw-qr-wait'); if (w) { closeQr(); toast('The link took too long. Please try again.'); } }, 40000);
+  }, true);
+  Shiny.addCustomMessageHandler('pw_qr_close', function() { closeQr(); });
   // QR code of the share link in the middle of the screen
   Shiny.addCustomMessageHandler('pw_qr', function(m) {
     closeQr();
@@ -625,13 +641,13 @@ share_js <- r"---(
     card.appendChild(nt);
     var lk = document.createElement('div'); lk.className = 'pw-qr-link'; lk.textContent = m.url.length > 140 ? m.url.slice(0, 120) + ' ...' : m.url; card.appendChild(lk);
     var bt = document.createElement('div'); bt.className = 'pw-qr-btns';
-    var items = [['copy', 'Copy link']]; if (m.svg) items.push(['png', 'Download PNG']); items.push(['close', 'Close']);
+    var items = [['copy', 'Copy link']]; if (m.svg) items.push(['pdf', 'Download PDF']); items.push(['close', 'Close']);
     items.forEach(function(x) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-k', x[0]); b.textContent = x[1]; bt.appendChild(b); });
     card.appendChild(bt); o.appendChild(card);
     o.addEventListener('click', function(e) {
       var t = e.target, k = t.getAttribute ? t.getAttribute('data-k') : null;
       if (k === 'copy') { copyText(m.url).then(function() { toast('Link copied to the clipboard'); }).catch(function() { window.prompt('Copy this link:', m.url); }); }
-      else if (k === 'png') { var a = document.getElementById('qr_png'); if (a) a.click(); }
+      else if (k === 'pdf') { toast('Building PDF \u2026'); var a = document.getElementById('qr_pdf'); if (a) a.click(); }
       else if (k === 'close' || t === o) closeQr();
     });
     document.body.appendChild(o);
@@ -783,7 +799,7 @@ ui <- page_sidebar(
     div(class = "session-btn-group",
       downloadButton("save_session", "Save", class = "btn-session-save", title = "Save session (.rds)"),
       actionButton("share_open", tagList(icon("share-nodes"), " Share"), class = "btn-session-save", title = "Share link / QR code"),
-      tags$span(class = "pw-share-hidden", downloadLink("qr_png", "")),
+      tags$span(class = "pw-share-hidden", downloadLink("qr_pdf", "")),
       div(class = "session-restore-wrap",
         fileInput("restore_session", NULL, accept = ".rds", width = "100%",
                   buttonLabel = tagList(icon("upload"), " Restore"),
@@ -1807,6 +1823,16 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .card-hyp-badge { background: #f8fafc !important; border: 0 !important; }
 .nav-tabs { border-bottom: 1px solid #e2e6ee !important; }
 .nav-tabs .nav-link { font-size: 0.92rem; }
+/* floating, centred compute button (as the Go button in the Fairy app) */
+#simulate_data, #nf_run, #vi_run { position: fixed !important; bottom: 24px; left: calc(50% + var(--bslib-sidebar-width, 250px) / 2); transform: translateX(-50%); z-index: 1040; font-size: 1.1rem !important; padding: 12px 40px !important; border-radius: 999px !important; box-shadow: 0 6px 22px rgba(11,92,85,.38) !important; }
+#simulate_data:hover, #nf_run:hover, #vi_run:hover { transform: translateX(-50%) translateY(-1px); }
+.bslib-sidebar-layout > .main { padding-bottom: 5.5rem !important; }
+.vi-group { border: 1px solid #e2e6ee; border-radius: 10px; padding: 8px 12px 4px; margin: 0 0 10px; background: #fff; max-width: 1100px; }
+.vi-group-title { font-size: 0.8rem; color: #667085; margin-bottom: 4px; }
+.vi-combo { background: #f4faf8; border-color: #cfe3de; }
+.vi-combo .vi-group-title { color: #0b5c55; }
+.vi-grid-combo { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) !important; align-items: end; }
+.vi-times { font-size: 1.4rem; color: #0b5c55; padding-bottom: 12px; line-height: 1; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
@@ -2776,14 +2802,24 @@ var ctx = overlay.getContext('2d');
       tab_header("Violated predictions: One-sided hypotheses about two proportions",
                  "How do the joint Bayes factor and the frequentist test react when some predictions are violated? Fields marked (list) take several values separated by commas; every combination is computed."),
       div(style = "max-width:1100px;",
-        div(class = "vi-grid",
-          numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
-          textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "3", placeholder = "e.g. 1, 3, 5"),
-          numericInput("vi_theta_c", HTML("True &theta; of control group"), value = 0.5, min = 0.001, max = 0.999, step = 0.01),
-          numericInput("vi_theta_a", HTML("True &theta; of treatment group in correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
-          textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)"), tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
-          numericInput("vi_delta0", HTML("Cutoff &delta;<sub>0</sub> (H<sub>A</sub>: &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> &gt; &delta;<sub>0</sub>)"), value = 0, min = -0.99, max = 0.99, step = 0.01),
-          textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
+        div(class = "vi-group",
+          div(class = "vi-group-title", "Fixed in every scenario"),
+          div(class = "vi-grid",
+            numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
+            numericInput("vi_theta_c", HTML("True &theta; of control group"), value = 0.5, min = 0.001, max = 0.999, step = 0.01),
+            numericInput("vi_theta_a", HTML("True &theta; of treatment group in correct predictions"), value = 0.6, min = 0.001, max = 0.999, step = 0.01),
+            numericInput("vi_delta0", HTML("Cutoff &delta;<sub>0</sub> (H<sub>A</sub>: &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> &gt; &delta;<sub>0</sub>)"), value = 0, min = -0.99, max = 0.99, step = 0.01)
+          )
+        ),
+        div(class = "vi-group vi-combo",
+          div(class = "vi-group-title", HTML("Varied: <b>every combination</b> of the three lists is computed (like a grid)")),
+          div(class = "vi-grid vi-grid-combo",
+            textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)"), value = "3", placeholder = "e.g. 1, 3, 5"),
+            span(class = "vi-times", "\u00d7"),
+            textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
+            span(class = "vi-times", "\u00d7"),
+            textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
+          )
         ),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
@@ -3548,9 +3584,9 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     bx <- list(); md <- numeric(0); my <- numeric(0); dots <- NULL
     for (i in seq_len(nrow(d))) {
       dd <- dens[[d$id[i]]]; key <- if (one) as.character(d$m[i]) else as.character(d$n[i]); col <- pal[[key]]
-      tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(agreement) = %.3f",
+      tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(disagreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
-                     d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$agree[i])
+                     d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$disagree[i])
       off <- 0; hf <- 0.72
       left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + off + c(hf * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
                         fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
@@ -3559,7 +3595,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = c(yt, yt, yb, yb, yt, NA))
       md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, yt, yb, NA)
       yd <- d$y[i]
-      dots <- rbind(dots, data.frame(x = d$agree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
+      dots <- rbind(dots, data.frame(x = d$disagree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
     }
     for (cc in unique(vapply(bx, function(b) b$col, ""))) {                      # boxes: one trace per colour, medians: one trace
       sel <- Filter(function(b) b$col == cc, bx)
@@ -3595,7 +3631,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = paste0("N = ", d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))]), title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
       shapes = c(list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))), nsep),
       legend = list(orientation = "h", y = -0.25))
-    right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(agreement)", showline = TRUE, mirror = TRUE),
+    right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(disagreement)", showline = TRUE, mirror = TRUE),
       yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
     titles[[length(titles) + 1L]] <- ttl
     panels[[length(panels) + 1L]] <- subplot(left, right, widths = c(0.8, 0.2), titleX = TRUE, titleY = TRUE, margin = 0.04)
@@ -6768,7 +6804,7 @@ server <- function(input, output, session) {
   }
   observeEvent(input$share_open, {
     url <- tryCatch(share_url(), error = function(e) NULL)
-    if (is.null(url)) { showNotification("The share link could not be created.", type = "error"); return() }
+    if (is.null(url)) { showNotification("The share link could not be created.", type = "error"); session$sendCustomMessage("pw_qr_close", list()); return() }
     qr <- share_qr_matrix(url)
     svg <- NULL
     if (!is.null(qr)) {
@@ -6779,18 +6815,18 @@ server <- function(input, output, session) {
     }
     session$sendCustomMessage("pw_qr", list(svg = svg, url = url))
   })
-  output$qr_png <- downloadHandler(
-    filename = function() paste0("power-two-input-qr-", Sys.Date(), ".png"),
+  output$qr_pdf <- downloadHandler(
+    filename = function() paste0("power-two-input-qr-", Sys.Date(), ".pdf"),
     content = function(file) {
       qr <- share_qr_matrix(isolate(share_url())); req(!is.null(qr))
-      n <- nrow(qr); pad <- 4L; big <- matrix("white", n + 2L * pad, n + 2L * pad)
-      big[pad + seq_len(n), pad + seq_len(n)] <- ifelse(qr, "black", "white")
-      grDevices::png(file, width = 1200, height = 1200, res = 300)
-      graphics::par(mai = c(0, 0, 0, 0)); graphics::plot.new(); graphics::plot.window(c(0, 1), c(0, 1), xaxs = "i", yaxs = "i")
-      graphics::rasterImage(as.raster(big), 0, 0, 1, 1, interpolate = FALSE)
+      n <- nrow(qr); pad <- 4L; tot <- n + 2L * pad
+      grDevices::pdf(file, width = 4, height = 4)
+      graphics::par(mai = c(0, 0, 0, 0)); graphics::plot.new(); graphics::plot.window(c(0, tot), c(0, tot), xaxs = "i", yaxs = "i")
+      idx <- which(qr, arr.ind = TRUE)
+      graphics::rect(pad + idx[, 2] - 1, tot - pad - idx[, 1], pad + idx[, 2], tot - pad - idx[, 1] + 1, col = "black", border = NA)
       grDevices::dev.off()
-    }, contentType = "image/png")
-  outputOptions(output, "qr_png", suspendWhenHidden = FALSE)
+    }, contentType = "application/pdf")
+  outputOptions(output, "qr_pdf", suspendWhenHidden = FALSE)
 
   # keep only what a share link may set: known input ids and plain table cells (no code, no objects)
   share_sanitize <- function(x) {
@@ -6866,14 +6902,14 @@ server <- function(input, output, session) {
     ks <- suppressWarnings(as.integer(input$vi_k))
     if (length(ks) != 1 || is.na(ks)) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
     n_sc <- sum(vapply(ks, function(k) sum(ifelse(ms[ms <= k] == 0, 1, length(tv))), numeric(1))) * length(ns)
-    div(class = "vi-help", sprintf("%d scenarios: k = %s; m = %s; %d value%s of %s; %d sample size%s",
-                                   n_sc, paste(ks, collapse = ", "), paste(ms, collapse = ", "), length(tv), if (length(tv) == 1) "" else "s", "difference",
-                                   length(ns), if (length(ns) == 1) "" else "s"))
+    div(class = "vi-help", sprintf("%d value%s of m \u00d7 %d value%s of \u0394 \u00d7 %d sample size%s = <b>%d scenarios</b> (k = %s)%s",
+                                   length(ms), if (length(ms) == 1) "" else "s", length(tv), if (length(tv) == 1) "" else "s", length(ns), if (length(ns) == 1) "" else "s",
+                                   n_sc, paste(ks, collapse = ", "), if (any(ms == 0) && length(tv) > 1) "; m = 0 needs no violated value" else "") |> HTML())
   })
 
   vi_fig <- reactive({
     res <- vi_res(); req(res)
-    make_violation_plot(res, show = "agree", tau = res$set$tau,
+    make_violation_plot(res, show = "disagree", tau = res$set$tau,
                          x_scale = input$vi_xscale %||% "same", layout = input$vi_layout %||% "blocks")
   })
 
@@ -6890,7 +6926,7 @@ server <- function(input, output, session) {
     if (is.null(res)) return(NULL)
     s <- res$set
     div(class = "vi-help", style = "margin:2px 0 6px;",
-        HTML(sprintf("Test: %s (&alpha; = %s%s). BF decision: BF &gt; &tau; = %s. <b>Agreement</b>: both decide the same. Dashed line: BF = &tau;. Axis compressed; marks show actual values.",
+        HTML(sprintf("Test: %s (&alpha; = %s%s). BF decision: BF &gt; &tau; = %s. <b>Disagreement</b>: the Bayes factor and the test decide differently. Dashed line: BF = &tau;. Axis compressed; marks show actual values.",
                      if (identical(s$rule, "any")) "at least one significant" else "all significant", format(s$alpha),
                      if (s$bonferroni) ", Bonferroni" else "", format(s$tau))))
   })
@@ -6901,7 +6937,7 @@ server <- function(input, output, session) {
     data.frame(`Violated (m)` = r$m, `True difference of violated` = ifelse(is.na(r$theta_v), "-", formatC(r$theta_v, format = "f", digits = 2)),
                N = r$n, `Median log10 BF` = round(r$median_log10, 2),
                `P(BF > tau)` = signif(r$p_bf, 3), `P(test significant)` = signif(r$p_test, 3),
-               `P(agreement)` = signif(r$agree, 3), check.names = FALSE)
+               `P(agreement)` = signif(r$agree, 3), `P(disagreement)` = signif(r$disagree, 3), check.names = FALSE)
   })
   output$vi_table <- renderTable({ vi_table() }, digits = 4, striped = TRUE, spacing = "xs")
   output$vi_table_ui <- renderUI({
