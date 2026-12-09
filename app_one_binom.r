@@ -389,6 +389,11 @@ make_bf_summary_table <- function(mean_bf_h0, mean_bf_ha, mean_bf_ratio,
   )
 }
 
+card_header_text <- function(n) {
+  w <- c("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
+  if (n == 1) "One Prediction" else paste(if (n <= 12) w[n] else n, "Joint Predictions")
+}
+
 make_card <- function(id_prefix, title,
                       h1_value,
                       h1_relation, h1_boundary,
@@ -428,11 +433,13 @@ make_card <- function(id_prefix, title,
     div(class = "card-accent-line"),
     card_header(
       class = "scenario-card-header",
-      div(class = "scenario-card-title", title)
+      div(class = "scenario-card-title", card_header_text(n_conditions))
     ),
 
     div(
       class = "card-hyp-badge",
+      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
+      tags$span(class = "card-hyp-sep", "|"),
       tags$span(style = "white-space:nowrap;",
         tags$span(class = "card-hyp-label", "Assumed"),
         tags$span(class = "card-hyp-val", HTML(paste0(" θ<sub>A</sub>=", fmt_prob(h1_value))))
@@ -1620,6 +1627,11 @@ body {
   font-size: 12px;
   line-height: 1.4;
 }
+.card-hyp-badge { min-height: 5.6em; align-content: center; }
+.scenario-card .metric-label { min-height: 3.4em; }
+.scenario-card > .card-body { flex: 0 0 auto !important; }
+.scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
+.scenario-card .card-table-section > .card-section-title { min-height: 3.2em; }
 .card-hyp-label {
   font-size: 10px;
   font-weight: 700;

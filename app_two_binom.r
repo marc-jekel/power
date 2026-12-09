@@ -433,6 +433,11 @@ metric_tile <- function(label, value, accent = "neutral") {
   )
 }
 
+card_header_text <- function(n) {
+  w <- c("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
+  if (n == 1) "One Prediction" else paste(if (n <= 12) w[n] else n, "Joint Predictions")
+}
+
 make_card <- function(id_prefix, title,
                       p_ctrl_value, p_exp_value,
                       h1_relation, h1_ref,
@@ -461,11 +466,13 @@ make_card <- function(id_prefix, title,
     div(class = "card-top-accent"),
     card_header(
       class = "scenario-card-header",
-      div(class = "scenario-card-title", title)
+      div(class = "scenario-card-title", card_header_text(n_conditions))
     ),
     
     div(
       class = "card-hyp-badge",
+      tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
+      tags$span(class = "card-hyp-sep", "|"),
       tags$span(style = "white-space:nowrap;",
         tags$span(class = "card-hyp-label", "Assumed"),
         tags$span(class = "card-hyp-val", paste0(" θ_t=", fmt(p_exp_value), " | θ_c=", fmt(p_ctrl_value)))
@@ -1764,6 +1771,11 @@ input[type=number] {
   padding: 6px 12px 8px; background: #f8fafc; border-bottom: 1px solid #e9eef2;
   font-size: 12px; line-height: 1.4;
 }
+.card-hyp-badge { min-height: 5.6em; align-content: center; }
+.scenario-card .metric-label { min-height: 3.4em; }
+.scenario-card > .card-body { flex: 0 0 auto !important; }
+.scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
+.scenario-card .card-table-section > .card-section-title { min-height: 3.2em; }
 .card-hyp-label { font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.06em; }
 .card-hyp-val { font-family: monospace; color: #1e293b; font-size: 12px; }
 .card-hyp-sep { color: #475569; }
