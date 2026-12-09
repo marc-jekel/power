@@ -2804,7 +2804,7 @@ var ctx = overlay.getContext('2d');
       title = tagList(icon("triangle-exclamation"), " Violated predictions"),
       value = "violations",
       tab_header("Violated predictions: One-sided hypotheses about two proportions",
-                 "How do the joint Bayes factor and the frequentist test react when some predictions are violated? Fields marked (list) take several values separated by commas; every combination is computed."),
+                 "How do the joint Bayes factor and the frequentist test react when some predictions are violated?"),
       div(style = "max-width:1100px;",
         div(class = "vi-group",
           div(class = "vi-group-title", "Fixed in every scenario"),
@@ -2816,13 +2816,13 @@ var ctx = overlay.getContext('2d');
           )
         ),
         div(class = "vi-group vi-combo",
-          div(class = "vi-group-title", HTML("Varied: <b>every combination</b> of the three lists is computed (like a grid)")),
+          div(class = "vi-group-title", HTML("Varied: <b>every combination</b> of the values you enter in these three fields is computed. Several values per field, separated by commas.")),
           div(class = "vi-grid vi-grid-combo",
-            textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m (list)"), value = "3", placeholder = "e.g. 1, 3, 5"),
+            textInput("vi_m", tags$span(title = "One block per value", "Violated predictions m"), value = "3", placeholder = "e.g. 1, 3, 5"),
             span(class = "vi-times", "\u00d7"),
-            textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated; list)")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
+            textInput("vi_diff_v", tags$span(title = "One group of rows per value; all violated predictions share the value", HTML("True difference &theta;<sub>t</sub> &minus; &theta;<sub>c</sub> (violated)")), value = "0, -0.1, -0.2, -0.3", placeholder = "e.g. 0, -0.1"),
             span(class = "vi-times", "\u00d7"),
-            textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group (list)"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
+            textInput("vi_n", tags$span(title = "One row per value", "Sample size N per group"), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
           )
         ),
         uiOutput("vi_summary"),
@@ -6902,9 +6902,9 @@ server <- function(input, output, session) {
   output$vi_summary <- renderUI({
     ms <- unique(vi_num_list(input$vi_m)); tv <- unique(vi_num_list(input$vi_diff_v)); ns <- unique(vi_num_list(input$vi_n))
     if (length(ms) == 0 || length(ns) == 0 || (any(ms > 0) && length(tv) == 0))
-      return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
+      return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each of the three fields."))
     ks <- suppressWarnings(as.integer(input$vi_k))
-    if (length(ks) != 1 || is.na(ks)) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each list."))
+    if (length(ks) != 1 || is.na(ks)) return(div(class = "vi-help", style = "color:#92400e;", "Enter at least one value in each of the three fields."))
     n_sc <- sum(vapply(ks, function(k) sum(ifelse(ms[ms <= k] == 0, 1, length(tv))), numeric(1))) * length(ns)
     div(class = "vi-help", sprintf("%d value%s of m \u00d7 %d value%s of \u0394 \u00d7 %d sample size%s = <b>%d scenarios</b> (k = %s)%s",
                                    length(ms), if (length(ms) == 1) "" else "s", length(tv), if (length(tv) == 1) "" else "s", length(ns), if (length(ns) == 1) "" else "s",
