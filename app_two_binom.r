@@ -1775,6 +1775,8 @@ input[type=number] {
 .scenario-card .metric-label { min-height: 3.4em; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
+.scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
+.scenario-card .card-button-row { margin-top: auto; }
 .scenario-card .card-table-section > .card-section-title { min-height: 3.2em; }
 .card-hyp-label { font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.06em; }
 .card-hyp-val { font-family: monospace; color: #1e293b; font-size: 12px; }

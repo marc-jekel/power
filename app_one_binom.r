@@ -1631,6 +1631,8 @@ body {
 .scenario-card .metric-label { min-height: 3.4em; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
+.scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
+.scenario-card .card-button-row { margin-top: auto; }
 .scenario-card .card-table-section > .card-section-title { min-height: 3.2em; }
 .card-hyp-label {
   font-size: 10px;
