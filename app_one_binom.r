@@ -465,7 +465,7 @@ make_card <- function(id_prefix, title,
 
     div(
       class = "card-single-group",
-      if (n_conditions > 1) div(class = "card-single-title", "Single prediction (not joint)"),
+      div(class = "card-single-title", style = if (n_conditions > 1) NULL else "visibility:hidden;", "Single prediction (not joint)"),   # hidden on the first card, keeps the rows aligned
     div(
         class = "card-hyp-badge",
         tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
@@ -485,19 +485,20 @@ make_card <- function(id_prefix, title,
           tags$span(class = "card-hyp-val", paste0(" θ ", h0_relation, " ", nf_fmt_ref(h0_boundary, h1_boundary)))
         )
       ),
-    if (n_conditions > 1) tags$details(
-        class = "card-section card-table-section card-details",
-        tags$summary(class = "card-section-title", "Bayes factors"),
-        make_bf_summary_table(
-          mean_bf_h0 = comp_mean_bf_h0,
-          mean_bf_ha = comp_mean_bf_ha,
-          mean_bf_ratio = comp_mean_bf_ratio,
-          median_bf_h0 = comp_median_bf_h0,
-          median_bf_ha = comp_median_bf_ha,
-          median_bf_ratio = comp_median_bf_ratio,
-          joint = FALSE
-        )
-      ),
+      if (n_conditions > 1) tags$details(
+          class = "card-section card-table-section card-details",
+          tags$summary(class = "card-section-title", "Bayes factors"),
+          make_bf_summary_table(
+            mean_bf_h0 = comp_mean_bf_h0,
+            mean_bf_ha = comp_mean_bf_ha,
+            mean_bf_ratio = comp_mean_bf_ratio,
+            median_bf_h0 = comp_median_bf_h0,
+            median_bf_ha = comp_median_bf_ha,
+            median_bf_ratio = comp_median_bf_ratio,
+            joint = FALSE
+          )
+        ) else
+        div(class = "card-section card-table-section", style = "visibility:hidden;", div(class = "card-section-title", style = "margin-bottom:0;", "Bayes factors")),  # keeps the first card aligned
       div(class = "card-button-row card-button-row-one", actionButton(
         inputId = paste0(id_prefix, "_show_sims"),
         label = tagList(icon("table"), " Show outcome distribution"),
@@ -1630,6 +1631,7 @@ body {
 .card-hyp-badge { margin-bottom: 0.8rem; border-radius: 6px; border-bottom: 0; }
 .scenario-card .metric-label { min-height: 3.4em; }
 .scenario-card div.card-table-section { margin-bottom: 0.55rem; }
+.scenario-card .card-table-section table td:first-child, .scenario-card .card-table-section table th:first-child { white-space: nowrap; }
 .scenario-card > .card-body { flex: 0 0 auto !important; }
 .scenario-card > .card-body:last-child { flex: 1 1 auto !important; }
 .scenario-card > .card-body:last-child { display: flex; flex-direction: column; }
