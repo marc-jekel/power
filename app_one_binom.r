@@ -584,10 +584,10 @@ share_js <- r"---(
     o.addEventListener('click', function(ev) { if (ev.target === o) closeQr(); });
     setTimeout(function() { var w = document.querySelector('.pw-qr-wait'); if (w) { closeQr(); toast('The link took too long. Please try again.'); } }, 40000);
   }, true);
-  Shiny.addCustomMessageHandler('pw_qr_close', function() { closeQr(); });
   // QR code of the share link in the middle of the screen
   Shiny.addCustomMessageHandler('pw_qr', function(m) {
     closeQr();
+    if (m.fail) return;
     var o = document.createElement('div'); o.id = 'pw-qr-overlay'; o.className = 'pw-qr-overlay';
     var card = document.createElement('div'); card.className = 'pw-qr-card'; card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', 'Share link and QR code');
@@ -6693,7 +6693,7 @@ server <- function(input, output, session) {
   }
   observeEvent(input$share_open, {
     url <- tryCatch(share_url(), error = function(e) NULL)
-    if (is.null(url)) { showNotification("The share link could not be created.", type = "error"); session$sendCustomMessage("pw_qr_close", list()); return() }
+    if (is.null(url)) { showNotification("The share link could not be created.", type = "error"); session$sendCustomMessage("pw_qr", list(fail = TRUE)); return() }
     qr <- share_qr_matrix(url)
     svg <- NULL
     if (!is.null(qr)) {
