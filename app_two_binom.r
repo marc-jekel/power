@@ -530,7 +530,7 @@ make_card <- function(id_prefix, title,
       ),
     if (n_conditions > 1) tags$details(
         class = "card-section card-table-section card-details",
-        tags$summary(class = "card-section-title", "This prediction alone (not joint)"),
+        tags$summary(class = "card-section-title", "Bayes factors"),
         make_bf_summary_table(
           mean_bf_h0 = comp_mean_bf_h0,
           mean_bf_ha = comp_mean_bf_ha,
