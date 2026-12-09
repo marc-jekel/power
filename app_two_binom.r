@@ -1780,6 +1780,33 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 #simulate_data, #nf_run, #vi_run { font-size: 1.02rem !important; font-weight: 600; padding: 9px 26px !important; border-radius: 9px !important; box-shadow: 0 2px 8px rgba(11,92,85,.28); letter-spacing: 0.01em; }
 #simulate_data:hover, #nf_run:hover, #vi_run:hover { box-shadow: 0 3px 12px rgba(11,92,85,.4); }
 #simulate_data .fa, #nf_run .fa, #vi_run .fa { margin-right: 4px; }
+/* ---- calm sidebar (Fairy-like): white, hairlines, more air ---- */
+.sidebar, .bslib-sidebar-layout > .sidebar, .bslib-sidebar-layout > .sidebar > .sidebar-content { background: #ffffff !important; border-right: 1px solid #e2e6ee !important; }
+.bslib-sidebar-layout > .sidebar > .sidebar-content { padding: 1.1rem 1.1rem 0.9rem !important; gap: 0 !important; }
+.sidebar .shiny-input-container, .sidebar .form-group, .sidebar .mb-3 { margin-bottom: 0.75rem !important; }
+.sidebar label, .sidebar .control-label { font-size: 0.8rem !important; font-weight: 500 !important; color: #667085 !important; margin-bottom: 0.25rem !important; }
+.sidebar .form-control, .sidebar .form-select { height: 34px !important; border: 1px solid #e2e6ee !important; border-radius: 8px !important; background: #fbfcfd !important; font-size: 0.9rem !important; }
+.sidebar .form-control:focus, .sidebar .form-select:focus { border-color: #0b5c55 !important; background: #fff !important; }
+.sidebar .radio label, .sidebar .form-check-label { font-size: 0.82rem !important; color: #1f2430 !important; font-weight: 400 !important; }
+.sidebar .radio, .sidebar .form-check { margin-bottom: 0.25rem; }
+.sidebar-section-title { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 600 !important; color: #1f2430 !important; margin: 0.2rem 0 0.5rem !important; }
+.sidebar-divider { height: 1px !important; background: #e2e6ee !important; opacity: 1 !important; margin: 0.9rem 0 !important; }
+.sidebar-more > summary { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 600 !important; color: #1f2430 !important; }
+.btn-session-save, .session-restore-wrap .input-group-btn .btn { background: #fff !important; border: 1px solid #e2e6ee !important; border-radius: 8px !important; color: #475569 !important; font-size: 0.78rem !important; padding: 5px 11px !important; }
+.btn-session-save:hover:not(:disabled), .session-restore-wrap .input-group-btn .btn:hover { background: #f4f6fa !important; border-color: #cbd5e1 !important; }
+.sidebar details.tau-warning, .sidebar details.wrong-side-warning { background: #fff8ed !important; border: 1px solid #fde4bd !important; color: #92400e !important; border-radius: 8px !important; padding: 6px 10px !important; font-size: 0.78rem !important; }
+.sidebar .app-version, .sidebar .app-feedback-link { font-size: 0.72rem; color: #94a3b8 !important; }
+/* ---- calm main area ---- */
+.card-section-title, .card-single-title { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 600 !important; color: #667085 !important; }
+.card-single-title { color: #1f2430 !important; }
+.scenario-card .metric-label { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.72rem !important; font-weight: 600 !important; color: #667085 !important; }
+.dashboard-header { border: 0 !important; background: transparent !important; padding: 0.4rem 0.2rem 0.2rem !important; margin-bottom: 0.4rem !important; }
+.dashboard-title { font-size: 1.15rem !important; font-weight: 600 !important; color: #1f2430; }
+.scenario-card { border: 1px solid #e2e6ee !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(16,24,40,.04) !important; }
+.scenario-card .card-header { background: transparent !important; border-bottom: 0 !important; }
+.card-hyp-badge { background: #f8fafc !important; border: 0 !important; }
+.nav-tabs { border-bottom: 1px solid #e2e6ee !important; }
+.nav-tabs .nav-link { font-size: 0.92rem; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
