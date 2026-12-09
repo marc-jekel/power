@@ -169,11 +169,12 @@ safe_num <- function(x, default) {
 # surrounding table layout (row/column headers) but would otherwise have no
 # accessible name at all for screen reader users.
 # Header box used at the top of every tab (same look as the result header).
+info_tip <- function(text)
+  tags$span(class = "info-tip", tabindex = "0", `data-tip` = text, `aria-label` = text, icon("circle-info"))
 tab_header <- function(title, subtitle)
   div(class = "dashboard-shell",
     div(class = "dashboard-header",
-      div(class = "dashboard-title", title),
-      div(class = "dashboard-subtitle", subtitle)))
+      div(class = "dashboard-title", title, info_tip(subtitle))))
 
 sr_label <- function(for_id, text) tags$label(class = "sr-only", `for` = for_id, text)
 
@@ -463,9 +464,9 @@ make_card <- function(id_prefix, title,
         class = "btn btn-outline-secondary btn-sm card-btn"
       )),
 
-    div(
+    if (n_conditions > 1) tags$details(
       class = "card-single-group",
-      div(class = "card-single-title", style = if (n_conditions > 1) NULL else "visibility:hidden;", "Single prediction (not joint)"),   # hidden on the first card, keeps the rows aligned
+      tags$summary(class = "card-single-title", "Single prediction (not joint)"),
     div(
         class = "card-hyp-badge",
         tags$span(style = "white-space:nowrap; font-weight:700; color:#0f1f1c;", title),     # the single prediction this card adds
@@ -485,9 +486,9 @@ make_card <- function(id_prefix, title,
           tags$span(class = "card-hyp-val", paste0(" θ ", h0_relation, " ", nf_fmt_ref(h0_boundary, h1_boundary)))
         )
       ),
-      if (n_conditions > 1) tags$details(
-          class = "card-section card-table-section card-details",
-          tags$summary(class = "card-section-title", "Bayes factors"),
+      div(
+          class = "card-section card-table-section",
+          div(class = "card-section-title", "Bayes factors"),
           make_bf_summary_table(
             mean_bf_h0 = comp_mean_bf_h0,
             mean_bf_ha = comp_mean_bf_ha,
@@ -497,14 +498,13 @@ make_card <- function(id_prefix, title,
             median_bf_ratio = comp_median_bf_ratio,
             joint = FALSE
           )
-        ) else
-        div(class = "card-section card-table-section", style = "visibility:hidden;", div(class = "card-section-title", style = "margin-bottom:0;", "Bayes factors")),  # keeps the first card aligned
+        ),
       div(class = "card-button-row card-button-row-one", actionButton(
         inputId = paste0(id_prefix, "_show_sims"),
         label = tagList(icon("table"), " Show outcome distribution"),
         class = "btn btn-outline-secondary btn-sm card-btn"
       ))
-    )
+    ) else tags$details(class = "card-single-group", style = "visibility:hidden;", tags$summary(class = "card-single-title", "Single prediction (not joint)"))
   )
 }
 
@@ -682,21 +682,11 @@ ui <- page_sidebar(
       div(class = "sidebar-section-title", "Advanced"),
       conditionalPanel(
         condition = "input.main_tabs !== 'violations'",
-        checkboxInput("use_parallel", tagList(icon("microchip"), HTML(" Parallelization<br>(multi-core)")), value = FALSE)
-      ),
-      conditionalPanel(
-        condition = "input.main_tabs === 'power_analysis'",
-        div(class = "sidebar-note",
-            "Uses several CPU cores across scenarios. Helps most with 8+ scenarios. With fewer scenarios the startup overhead may exceed the benefit. Disable on servers where forking is not supported.")
-      ),
-      conditionalPanel(
-        condition = "input.main_tabs === 'sample_size'",
-        div(class = "sidebar-note",
-            "Uses several CPU cores to speed up the sample size search. Helps most with many predictions. Disable on servers where forking is not supported.")
+        checkboxInput("use_parallel", tagList(icon("microchip"), " Parallelization (multi-core) ", info_tip("Uses several CPU cores: across scenarios on the Power tab (helps most with 8+ scenarios), in the search on the Sample size tab (helps most with many predictions). With few scenarios the startup overhead may exceed the benefit. Disable on servers where forking is not supported.")), value = FALSE)
       ),
       selectInput(
         "conv_h",
-        "Convolution bin size (h)",
+        tagList("Convolution bin size (h) ", info_tip("Bin width for discretising log-BF distributions before convolution.")),
         choices = c(
           "0.05 - fast, coarse"  = "0.05",
           "0.02 - balanced"      = "0.02",
@@ -706,8 +696,6 @@ ui <- page_sidebar(
         ),
         selected = "0.01"
       ),
-      div(class = "sidebar-note",
-          "Bin width for discretising log-BF distributions before convolution."),
 
       div(class = "sidebar-divider")
     )
@@ -1632,6 +1620,21 @@ body {
 .session-btn-group .session-restore-wrap { width: auto; }
 .session-btn-group .session-restore-wrap .input-group-btn { width: auto; }
 .session-btn-group .session-restore-wrap .input-group-btn .btn { width: auto; }
+.info-tip { position: relative; display: inline-block; margin-left: 6px; color: #94a3b8; font-size: 0.8em; font-weight: 400; cursor: help; outline: none; }
+.info-tip:hover, .info-tip:focus { color: #0b5c55; }
+.info-tip:hover::after, .info-tip:focus::after { content: attr(data-tip); position: absolute; left: 0; top: 140%; z-index: 2000; width: 320px; max-width: 80vw; white-space: normal; text-transform: none; letter-spacing: 0; background: #1f2a37; color: #fff; font-size: 12px; font-weight: 400; line-height: 1.4; padding: 8px 10px; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.sidebar .info-tip:hover::after, .sidebar .info-tip:focus::after { width: 230px; }
+details.card-single-group > summary { cursor: pointer; list-style: none; margin: 0; }
+details.card-single-group > summary::-webkit-details-marker { display: none; }
+details.card-single-group > summary::before { content: '\\25B8  '; }
+details.card-single-group[open] > summary::before { content: '\\25BE  '; }
+details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
+.vi-opts { display: inline-block; vertical-align: top; position: relative; }
+.vi-opts > summary { cursor: pointer; font-size: 0.82rem; color: #334155; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 5px; background: #f8fafc; list-style: none; }
+.vi-opts[open] > div, .vi-opts[open] > .form-group { margin-top: 6px; }
+#simulate_data, #nf_run, #vi_run { font-size: 1.02rem !important; font-weight: 600; padding: 9px 26px !important; border-radius: 9px !important; box-shadow: 0 2px 8px rgba(11,92,85,.28); letter-spacing: 0.01em; }
+#simulate_data:hover, #nf_run:hover, #vi_run:hover { box-shadow: 0 3px 12px rgba(11,92,85,.4); }
+#simulate_data .fa, #nf_run .fa, #vi_run .fa { margin-right: 4px; }
 .sidebar-more > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #334155; padding: 6px 0; }
 .sidebar-more[open] > summary { margin-bottom: 6px; }
 .card-hyp-badge {
@@ -2554,7 +2557,7 @@ if (window.Shiny) {
       title = tagList(icon("triangle-exclamation"), " Violated predictions"),
       value = "violations",
       tab_header("Violated predictions: One-sided hypotheses about one proportion",
-                 "How do the joint Bayes factor and the frequentist test react when some predictions are violated?"),
+                 "How do the joint Bayes factor and the frequentist test react when some predictions are violated? Fields marked (list) take several values separated by commas; every combination is computed."),
       div(style = "max-width:1100px;",
         div(class = "vi-grid",
           numericInput("vi_k", tags$span(title = "One number: all scenarios use the same number of joint predictions", "Predictions k (one number)"), value = 30, min = 2, max = 60, step = 1),
@@ -2564,14 +2567,15 @@ if (window.Shiny) {
           numericInput("vi_theta0", HTML("Threshold &theta;<sub>0</sub> (H<sub>A</sub>: &theta; &gt; &theta;<sub>0</sub>)"), value = 0.5, min = 0.01, max = 0.99, step = 0.01),
           textInput("vi_n", tags$span(title = "One row per value", "Sample size N per prediction (list)", tags$small(style = "color:#94a3b8; font-weight:400;", " \u2013 comma-separated")), value = "20, 100, 200, 500, 1000", placeholder = "e.g. 20, 100, 500")
         ),
-        div(class = "vi-help", style = "margin-top:2px;", HTML("Fields marked <b>(list)</b> take several values separated by commas; every combination is computed.")),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
           actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-          conditionalPanel(condition = "output.vi_has", selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks")),
-          conditionalPanel(condition = "output.vi_has && input.vi_layout !== 'one'",
-            selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")),
+          conditionalPanel(condition = "output.vi_has",
+            tags$details(class = "vi-opts", tags$summary("Plot options"),
+              selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
+              conditionalPanel(condition = "output.vi_has && input.vi_layout !== 'one'",
+            selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")))),
           conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm")),
           conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm"))
         ),
@@ -6033,8 +6037,7 @@ server <- function(input, output, session) {
       class = "dashboard-shell",
       div(
         class = "dashboard-header",
-        div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": One-sided hypotheses about one proportion")),
-        div(class = "dashboard-subtitle", "Results are computed from exact binomial probabilities. For joint predictions, the probability of exceeding τ uses a numerical convolution grid (bin size configurable under Advanced). The power of the conventional significance test is computed from the exact binomial test. Press Compute results to update.")
+        div(class = "dashboard-title", paste0(if (outside_ha(max(1L, as.integer(n_cols_d())))) "Support" else "Power", ": One-sided hypotheses about one proportion"), info_tip("Results are computed from exact binomial probabilities. For joint predictions, the probability of exceeding τ uses a numerical convolution grid (bin size configurable under Advanced). The power of the conventional significance test is computed from the exact binomial test. Press Compute results to update."))
       )
     )
   })
