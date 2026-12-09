@@ -3549,20 +3549,128 @@ make_violation_plot <- function(res, show = "agree", tau = 10, x_scale = "same",
   violation_plot_core(res$rows, res$dens, show, tau, x_scale, layout, expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions")))
 }
 
+# ---------------------------------------------------------------------------
+# Figure of the manuscript (violated_predictions_plot.R): base-R version used for the PDF download
+# and, in part, as the model for the interactive plot (compressed axis, shading beyond tau, boxes on the baselines).
+# ---------------------------------------------------------------------------
+pp_col_N <- c("#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#0d366b")
+pp_choose_break <- function(lims, x_compress) {      # lims: matrix, one row (min, max of log10 BF) per distribution
+  lims <- lims[order(lims[, 1]), , drop = FALSE]; full <- range(lims)
+  best <- list(brk = -Inf, share = 20 / diff(full)); hi <- lims[1, 2]
+  for (i in seq_len(nrow(lims))[-1]) {
+    if (lims[i, 1] > hi) {
+      brk <- floor((lims[i, 1] - min(5, (lims[i, 1] - hi) / 2)) / 5) * 5; brk <- max(brk, hi)
+      width <- (full[2] - brk) + (brk - full[1]) * x_compress
+      if (20 / width > best$share) best <- list(brk = brk, share = 20 / width)
+    }
+    hi <- max(hi, lims[i, 2])
+  }
+  best$brk
+}
+pp_to_plot <- function(L, ax) ifelse(L >= ax$brk, L, ax$brk + (L - ax$brk) * ax$compress)
+pp_from_plot <- function(x, ax) ifelse(x >= ax$brk, x, ax$brk + (x - ax$brk) / ax$compress)
+pp_nice_step <- function(lim) { steps <- c(1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000); steps[which(diff(lim) / steps <= 7)[1]] }
+pp_ticks <- function(xlim, ax) {
+  Lr <- pp_from_plot(xlim, ax); brk <- ax$brk
+  if (!is.finite(brk)) { st <- pp_nice_step(Lr); return(seq(ceiling(Lr[1] / st) * st, floor(Lr[2] / st) * st, by = st)) }
+  st_right <- pp_nice_step(c(brk, Lr[2]))
+  right <- seq(ceiling((brk + 0.4 * st_right) / st_right) * st_right, 0, by = st_right)
+  st_left <- pp_nice_step(c(Lr[1], brk))
+  cand <- seq(ceiling(Lr[1] / st_left) * st_left, brk - st_left, by = st_left); left <- numeric(0)
+  for (L in cand) {
+    far_prev <- length(left) == 0 || (L - left[length(left)]) * ax$compress >= 0.9 * st_right
+    far_break <- (brk - L) * ax$compress >= 0.4 * st_right
+    if (far_prev && far_break) left <- c(left, L)
+  }
+  c(left, right)
+}
+pp_axis <- function(xlim, ax, log10_thr) {
+  L <- pp_ticks(xlim, ax)
+  abline(v = pp_to_plot(L, ax), col = "#EEF2F6", lwd = 1)
+  labels <- ifelse(L == 0, "1", ifelse(L == 1, "10", paste0("10^", L)))
+  axis(1, at = pp_to_plot(L, ax), labels = parse(text = labels))
+  abline(v = pp_to_plot(log10_thr, ax), lty = 2)
+  if (is.finite(ax$brk)) {
+    abline(v = ax$brk, col = "grey70", lwd = 1)
+    usr <- par("usr"); dx <- 0.012 * diff(usr[1:2]); dy <- 0.012 * diff(usr[3:4])
+    for (o in c(-0.6, 0.6) * dx) segments(ax$brk + o - dx / 2, usr[3] - dy, ax$brk + o + dx / 2, usr[3] + dy, xpd = NA, lwd = 1.2)
+  }
+}
+# One figure for one (k, m): rows d (n, theta_v, q25, median_log10, q75, bf_only), densities dl (x = log10 BF, d = density)
+pp_draw <- function(d, dl, k, m, tau, strength_lab = expression(theta[0])) {
+  col_line <- "#475569"; rh <- 0.9; x_compress <- 0.12; font_scale <- 1.3; log10_thr <- log10(tau)
+  N_vals <- sort(unique(d$n)); n_N <- length(N_vals)
+  vkey <- ifelse(is.na(d$theta_v), "none", as.character(d$theta_v))
+  tv <- sort(unique(d$theta_v)); has_none <- any(is.na(d$theta_v))
+  vals <- if (has_none && !length(tv)) NA_real_ else tv
+  step <- n_N + rh
+  centre <- if (length(tv) > 1) (tv - min(tv)) / min(diff(tv)) * step else rep(0, max(1, length(vals)))
+  names(centre) <- if (has_none && !length(tv)) "none" else as.character(tv)
+  i_row <- match(d$n, N_vals); y_row <- unname(centre[vkey]) - (n_N - 1) / 2 + (i_row - 1)
+  y_lim <- c(min(y_row) - 0.6, max(y_row) + rh + 0.2)
+  cols <- grDevices::colorRampPalette(pp_col_N)(max(n_N, 2))[i_row]
+  lims <- t(sapply(dl, function(x) range(x$x))); ax <- list(brk = pp_choose_break(lims, x_compress), compress = x_compress)
+  size_scale <- min(1, par("din") / c(10, 7.5))
+  op <- par(c("mar", "mgp", "cex.axis", "cex")); on.exit({ graphics::layout(1); par(op) })
+  graphics::layout(matrix(1:2, nrow = 1), widths = c(5, 1.4))
+  par(mar = c(4.2, 4.4, 1.6, 0.6), mgp = c(2.6, 0.7, 0), cex.axis = 0.85); par(cex = par("cex") * font_scale * size_scale)
+  xlim <- pp_to_plot(range(unlist(lapply(seq_len(nrow(d)), function(i) c(dl[[i]]$x, d$q25[i], d$q75[i])))), ax)
+  plot(NA, xlim = xlim, ylim = y_lim, xaxt = "n", yaxt = "n", xaxs = "i", yaxs = "i",
+       xlab = bquote(paste("BF(", italic(jH)[italic(A)], " vs. ", italic(UBM), "), ", .(k), " joint predictions")), ylab = "")
+  pp_axis(xlim, ax, log10_thr)
+  mtext(sprintf("%d of %d predictions violated", m, k), side = 3, line = 0.2, adj = 0, cex = par("cex") * 0.7)
+  for (j in order(y_row, decreasing = TRUE)) {
+    x <- pp_to_plot(dl[[j]]$x, ax); h <- dl[[j]]$d / max(dl[[j]]$d) * rh; y <- y_row[j]; col <- cols[j]
+    segments(min(x), y, max(x), y, col = col, lwd = 1)
+    polygon(c(x, rev(x)), c(y + h, rep(y, length(x))), col = adjustcolor(col, alpha.f = 0.35), border = NA)
+    above <- x >= pp_to_plot(log10_thr, ax)
+    if (sum(above) >= 2) { xa <- x[above]; polygon(c(xa, rev(xa)), c(y + h[above], rep(y, length(xa))), col = adjustcolor(col, alpha.f = 0.9), border = NA) }
+    lines(x, y + h, col = col, lwd = 1)
+  }
+  for (j in seq_len(nrow(d))) {
+    b <- pp_to_plot(c(d$q25[j], d$median_log10[j], d$q75[j]), ax); hh <- 0.13 * rh
+    rect(b[1], y_row[j] - hh, b[3], y_row[j] + hh, col = "white", border = col_line, lwd = 1.2)
+    segments(b[2], y_row[j] - hh, b[2], y_row[j] + hh, col = col_line, lwd = 2.5)
+  }
+  axis(2, at = y_row, labels = d$n, las = 1, cex.axis = 0.7, tcl = -0.3, gap.axis = -1)
+  mtext("Sample size per prediction (N)", side = 2, line = 2.9, cex = par("cex")); box()
+  par(mar = c(4.2, 0.6, 1.6, 4.5))
+  plot(NA, xlim = c(-0.12, 1.12), ylim = y_lim, xaxt = "n", yaxt = "n", xaxs = "i", yaxs = "i", xlab = "", ylab = "")
+  mtext("P(disagreement)", side = 1, line = par("mgp")[1], cex = par("cex"), xpd = NA)
+  abline(v = c(0, 0.5, 1), col = "#EEF2F6"); axis(1, at = c(0, 0.5, 1), labels = c("0", ".5", "1"), gap.axis = -1)
+  for (key in unique(vkey)) { kk <- which(vkey == key); kk <- kk[order(y_row[kk])]; lines(d$bf_only[kk], y_row[kk], col = col_line, lwd = 1) }
+  points(d$bf_only, y_row, pch = 19, col = cols, cex = 1.1); box()
+  axis(4, at = centre, labels = if (has_none && !length(tv)) "none" else formatC(tv, format = "f", digits = 2), las = 1)
+  mtext(strength_lab, side = 4, line = 3.2, las = 0, cex = par("cex"))
+  invisible(ax$brk)
+}
+# The whole grid as a multi-page PDF: one page per (k, m)
+pp_pdf <- function(res, tau, file, strength_lab = expression(theta[0])) {
+  grDevices::pdf(file, width = 10, height = 7.5, onefile = TRUE); on.exit(grDevices::dev.off())
+  for (kk in sort(unique(res$rows$k))) for (mm in sort(unique(res$rows$m[res$rows$k == kk]))) {
+    d <- res$rows[res$rows$k == kk & res$rows$m == mm, , drop = FALSE]
+    pp_draw(d, res$dens[d$id], kk, mm, tau, strength_lab)
+  }
+}
+
 # Interactive (Plotly) version of the same figure: hover shows the numbers behind every violin.
 make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blocks", strength_lab = "True θ of violated") {
   rows <- res$rows; dens <- res$dens
-  tx <- function(v) sign(v) * abs(v)^0.4
+  AX <- list(brk = -Inf, compress = 0.12)
+  tx <- function(v) pp_to_plot(v, AX)
   xinfo <- function(dl) {
-    r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
-    list(xr = r + c(-0.04, 0.04) * diff(r), xb = violation_x_breaks(r_raw, tx))
+    lims <- t(sapply(dl, function(d) range(d$x)))
+    AX <<- list(brk = pp_choose_break(lims, 0.12), compress = 0.12)
+    r <- tx(range(lims, 0, log10(tau)))
+    xr <- r + c(-0.02, 0.02) * diff(r)
+    list(xr = xr, xb = pp_ticks(xr, AX), ax = AX)
   }
   xall <- xinfo(dens)
   ms_all <- sort(unique(rows$m)); ns <- sort(unique(rows$n))
   one <- identical(layout, "one") && length(ms_all) > 1L
   m_cols <- c("#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666")
   pal <- if (one) stats::setNames(rep_len(m_cols, length(ms_all)), as.character(ms_all)) else
-    stats::setNames(grDevices::colorRampPalette(c("#a9c4f5", "#1e3a8a"))(length(ns)), as.character(ns))
+    stats::setNames(grDevices::colorRampPalette(pp_col_N)(max(length(ns), 2))[seq_along(ns)], as.character(ns))
   blocks <- list()
   for (kk in sort(unique(rows$k))) {
     mk <- sort(unique(rows$m[rows$k == kk]))
@@ -3574,11 +3682,13 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     mb <- blk$ms; k <- blk$k; multi <- length(mb) > 1L
     d <- rows[rows$k == k & rows$m %in% mb, , drop = FALSE]
     xi <- if (identical(x_scale, "separate")) xinfo(dens[d$id]) else xall
+    AX <- xi$ax
     groups <- sort(unique(d$theta_v), decreasing = TRUE, na.last = TRUE)
     d$y <- NA_real_; y0 <- 0; centers <- numeric(0); glab <- character(0)
     for (g in rev(groups)) {
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
-      nn <- sort(unique(d$n[idx])); mg <- sort(unique(d$m[idx]))          # every (N, m) gets its own row, so each density has its own box right below
+      nn <- sort(unique(d$n[idx])); mg <- sort(unique(d$m[idx]))
+      if (!one && !multi && length(groups) > 1L && !anyNA(groups)) y0 <- (g - min(groups)) / min(diff(sort(groups))) * (length(nn) + 0.9)   # spaced in proportion to the value, as in the manuscript          # every (N, m) gets its own row, so each density has its own box right below
       d$y[idx] <- y0 + (match(d$n[idx], nn) - 1) * length(mg) + (length(mg) - match(d$m[idx], mg))
       centers <- c(centers, mean(unique(d$y[idx]))); glab <- c(glab, if (is.na(g)) "none" else formatC(g, format = "f", digits = 2))
       y0 <- y0 + length(nn) * length(mg) + 1.1
@@ -3590,24 +3700,27 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       dd <- dens[[d$id[i]]]; key <- if (one) as.character(d$m[i]) else as.character(d$n[i]); col <- pal[[key]]
       tip <- sprintf("N = %d, m = %d of k = %d<br>%s: %s<br>median log10 BF = %.2f (IQR %.2f to %.2f)<br>P(BF > %g) = %.3f<br>P(test significant) = %.3f<br>P(disagreement) = %.3f",
                      d$n[i], d$m[i], d$k[i], strength_lab, if (is.na(d$theta_v[i])) "none" else formatC(d$theta_v[i], format = "f", digits = 2),
-                     d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$disagree[i])
-      off <- 0; hf <- 0.72
+                     d$median_log10[i], d$q25[i], d$q75[i], tau, d$p_bf[i], d$p_test[i], d$bf_only[i])
+      off <- 0; hf <- 0.9
       left <- add_trace(left, x = tx(c(dd$x, rev(dd$x))), y = d$y[i] + off + c(hf * dd$d, rep(0, nrow(dd))), type = "scatter", mode = "lines",
-                        fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.5), line = list(color = col, width = 1), hoveron = "fills+points",
+                        fill = "toself", fillcolor = adjustcolor(col, if (one) 0.38 else 0.35), line = list(color = col, width = 1), hoveron = "fills+points",
                         text = tip, hoverinfo = "text", showlegend = FALSE)
-      yt <- d$y[i] + 0.22; yb <- d$y[i] + 0.05                                 # box lies inside its own density, on the baseline
+      ab <- dd$x >= log10(tau)                                              # darker part beyond tau: its area is P(BF > tau)
+      if (sum(ab) >= 2) left <- add_trace(left, x = tx(c(dd$x[ab], rev(dd$x[ab]))), y = d$y[i] + c(hf * dd$d[ab], rep(0, sum(ab))), type = "scatter", mode = "lines",
+                        fill = "toself", fillcolor = adjustcolor(col, 0.9), line = list(width = 0), hoverinfo = "none", showlegend = FALSE)
+      yt <- d$y[i] + 0.12; yb <- d$y[i] - 0.12                                 # box lies inside its own density, on the baseline
       bx[[i]] <- list(col = col, x = tx(c(d$q25[i], d$q75[i], d$q75[i], d$q25[i], d$q25[i], NA)), y = c(yt, yt, yb, yb, yt, NA))
       md <- c(md, tx(d$median_log10[i]), tx(d$median_log10[i]), NA); my <- c(my, yt, yb, NA)
       yd <- d$y[i]
-      dots <- rbind(dots, data.frame(x = d$disagree[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
+      dots <- rbind(dots, data.frame(x = d$bf_only[i], y = yd, col = col, tip = tip, grp = paste(d$theta_v[i], d$m[i]), stringsAsFactors = FALSE))
     }
     for (cc in unique(vapply(bx, function(b) b$col, ""))) {                      # boxes: one trace per colour, medians: one trace
       sel <- Filter(function(b) b$col == cc, bx)
-      left <- add_trace(left, x = unlist(lapply(sel, `[[`, "x")), y = unlist(lapply(sel, `[[`, "y")), type = "scatter", mode = "lines", fill = "toself", fillcolor = "rgba(255,255,255,0.7)",
-                        line = list(color = cc, width = 1.2), hoverinfo = "none", showlegend = FALSE)
+      left <- add_trace(left, x = unlist(lapply(sel, `[[`, "x")), y = unlist(lapply(sel, `[[`, "y")), type = "scatter", mode = "lines", fill = "toself", fillcolor = "rgba(255,255,255,1)",
+                        line = list(color = "#475569", width = 1.2), hoverinfo = "none", showlegend = FALSE)
     }
-    left <- add_trace(left, x = md, y = my, type = "scatter", mode = "lines", line = list(color = "#1e293b", width = 2), hoverinfo = "none", showlegend = FALSE)
-    lc <- if (multi) dots$col else rep("#94a3b8", nrow(dots))                  # connect the points that belong together (same strength and m, across N)
+    left <- add_trace(left, x = md, y = my, type = "scatter", mode = "lines", line = list(color = "#475569", width = 2.5), hoverinfo = "none", showlegend = FALSE)
+    lc <- if (multi) dots$col else rep("#475569", nrow(dots))                  # connect the points that belong together (same strength and m, across N)
     for (cc in unique(lc)) {
       lx <- numeric(0); ly <- numeric(0)
       for (gg in unique(dots$grp[lc == cc])) {
@@ -3630,12 +3743,12 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
       }
     }
     left <- layout(left,
-      xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", paste0("10<sup>", xi$xb, "</sup>")), zeroline = FALSE,
-                   title = sprintf("BF(jH<sub>A</sub> vs UBM), %s", if (multi) sprintf("all m, k = %d", k) else sprintf("%d of %d predictions violated", mb, k)), showline = TRUE, mirror = TRUE),
-      yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = paste0("N = ", d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))]), title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
-      shapes = c(list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))), nsep),
+      xaxis = list(range = xi$xr, tickvals = tx(xi$xb), ticktext = ifelse(xi$xb == 0, "1", ifelse(xi$xb == 1, "10", paste0("10<sup>", xi$xb, "</sup>"))), zeroline = FALSE,
+                   title = sprintf("BF(jH<sub>A</sub> vs UBM), %d joint predictions", k), showline = TRUE, mirror = TRUE),
+      yaxis = list(range = ylim, tickvals = as.numeric(tapply(d$y, paste(d$theta_v, d$n), mean)), ticktext = paste0(d$n[match(names(tapply(d$y, paste(d$theta_v, d$n), mean)), paste(d$theta_v, d$n))]), title = "Sample size per prediction (N)", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE),
+      shapes = c(if (is.finite(xi$ax$brk)) list(list(type = "line", x0 = xi$ax$brk, x1 = xi$ax$brk, y0 = ylim[1], y1 = ylim[2], line = list(color = "#b8c0cc", width = 1))), list(list(type = "line", x0 = tx(log10(tau)), x1 = tx(log10(tau)), y0 = ylim[1], y1 = ylim[2], line = list(dash = "dash", color = "#475569", width = 1))), list()),
       legend = list(orientation = "h", y = -0.25))
-    right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.05, 1.05), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(disagreement)", showline = TRUE, mirror = TRUE),
+    right <- layout(right, xaxis = list(zeroline = FALSE, range = c(-0.12, 1.12), tickvals = c(0, .5, 1), ticktext = c("0", ".5", "1"), title = "P(disagreement)", showline = TRUE, mirror = TRUE),
       yaxis = list(range = ylim, tickvals = centers, ticktext = glab, side = "right", showgrid = FALSE, zeroline = FALSE, showline = TRUE, mirror = TRUE, title = strength_lab))
     titles[[length(titles) + 1L]] <- ttl
     panels[[length(panels) + 1L]] <- subplot(left, right, widths = c(0.8, 0.2), titleX = TRUE, titleY = TRUE, margin = 0.04)
@@ -6952,10 +7065,8 @@ server <- function(input, output, session) {
   output$vi_dl_pdf <- downloadHandler(
     filename = function() "violated_predictions.pdf",
     content = function(file) {
-      f <- vi_fig()
-      grDevices::cairo_pdf(file, width = 9, height = f$height_in)
-      print(f$plot)
-      grDevices::dev.off()
+      res <- vi_res(); req(res)
+      pp_pdf(res, res$set$tau, file, strength_lab = expression(paste("True difference ", (theta[t] - theta[c]), " of the violated predictions")))
     })
   output$vi_dl_csv <- downloadHandler(
     filename = function() "violated_predictions.csv",
