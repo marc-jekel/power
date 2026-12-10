@@ -737,7 +737,7 @@ ui <- page_sidebar(
              class = "app-version", title = "What's new", "v0.1 (beta) \u00b7 what's new"),
       tags$a(href = "mailto:mjekel@uni-koeln.de?subject=Feedback: One-Group Binomial App",
              class = "app-feedback-link", "Feedback"),
-      tags$a(href = "https://anonymous.4open.science/r/power-52C3/", target = "_blank",
+      tags$a(href = "https://github.com/marc-jekel/power", target = "_blank",
              class = "app-feedback-link", icon("github")))
 
   ),
