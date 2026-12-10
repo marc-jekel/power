@@ -13,7 +13,7 @@ table_pdf <- function(blocks, file, title = NULL, digits = 4) {
   rows <- sum(vapply(blocks, nrow, 1L)) + 4 * length(blocks) + 2
   grDevices::pdf(file, width = 7.5, height = max(2.2, 0.28 * rows + 0.6), family = "Times")
   on.exit(grDevices::dev.off())
-  op <- graphics::par(mar = c(0.3, 0.5, 0.3, 0.5)); on.exit(graphics::par(op), add = TRUE)
+  graphics::par(mar = c(0.3, 0.5, 0.3, 0.5))     # the device is closed on exit, so there is nothing to restore
   graphics::plot.new(); graphics::plot.window(xlim = c(0, 1), ylim = c(rows, 0))
   y <- 0.8
   if (!is.null(title)) { graphics::text(0, y, title, adj = c(0, 0.5), font = 2, cex = 1.05); y <- y + 1.6 }
