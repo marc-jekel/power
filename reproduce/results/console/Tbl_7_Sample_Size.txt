@@ -1,0 +1,12 @@
+<manypred_n> one_group design, alpha = 0.05, tau = 10, epsilon = 1e-10, max n = 5000
+   k target       method   n     power total_n adjusted    ratio
+1 30   0.80 conventional 421 0.8217543   12630     TRUE 38.27273
+2 30   0.80       bf_ubm  11 0.8178086     330    FALSE 38.27273
+3 30   0.90 conventional 482 0.9129355   14460     TRUE 34.42857
+4 30   0.90       bf_ubm  14 0.9042333     420    FALSE 34.42857
+5 30   0.95 conventional 527 0.9572498   15810     TRUE 31.00000
+6 30   0.95       bf_ubm  17 0.9514681     510    FALSE 31.00000
+<manypred_n> one_group design, alpha = 0.05, tau = 10, epsilon = 1e-10, max n = 5000
+   k target       method   n     power total_n adjusted  ratio
+1 30   0.95 conventional 527 0.9572498   15810     TRUE 131.75
+2 30   0.95        bf_h0   4 0.9747167     120    FALSE 131.75

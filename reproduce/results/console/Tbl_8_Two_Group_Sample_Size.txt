@@ -1,0 +1,8 @@
+<manypred_n> two_group design, alpha = 0.05, tau = 10, epsilon = 1e-10, max n = 5000
+   k target       method   n     power total_n adjusted    ratio
+1 20   0.80 conventional 756 0.8005358   30240    FALSE 26.06897
+2 20   0.80       bf_ubm  29 0.8100511    1160    FALSE 26.06897
+3 20   0.90 conventional 876 0.9003714   35040    FALSE 23.05263
+4 20   0.90       bf_ubm  38 0.9029564    1520    FALSE 23.05263
+5 20   0.95 conventional 979 0.9502202   39160    FALSE 20.82979
+6 20   0.95       bf_ubm  47 0.9518851    1880    FALSE 20.82979
