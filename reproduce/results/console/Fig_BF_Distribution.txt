@@ -1,4 +1,0 @@
-<manypred_dist> two_group design, n = 40 per prediction, k = 30, tau = 10
-  median BF(jH0 vs UBM)  = 1.97e-18
-  median BF(jHA vs UBM)  = 7.94e+03   P(BF > tau) = 0.974
-  median BF(jHA vs jH0)  = 3.76e+21   P(BF > tau) = 1.000
