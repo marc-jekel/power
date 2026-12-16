@@ -825,6 +825,43 @@ ui <- page_sidebar(
   tags$head(
     tags$style(HTML(share_css)),
     tags$script(HTML(share_js)),
+    # feedback for every waiting phase: a small "Working" pill whenever the server is busy for more than half a second,
+    # and "Preparing the file" for downloads (which Shiny itself does not report)
+    tags$script(HTML(r"---(
+(function () {
+  var pill = null, t0 = 0, showT = null, tick = null, files = 0, busy = false;
+  function draw() {
+    if (!pill) { pill = document.createElement('div'); pill.id = 'wait-pill'; pill.setAttribute('role', 'status'); pill.innerHTML = '<span class="wp-spin"></span><span class="wp-t"></span>'; document.body.appendChild(pill); }
+    var s = Math.round((Date.now() - t0) / 1000);
+    pill.querySelector('.wp-t').textContent = (files ? 'Preparing the file …' : 'Working …') + (s >= 2 ? ' ' + s + ' s' : '');
+    pill.classList.add('on');
+  }
+  function start(delay) { if (showT || tick) return; t0 = Date.now(); showT = setTimeout(function () { showT = null; draw(); tick = setInterval(draw, 500); }, delay); }
+  function stop() { if (busy || files) return; clearTimeout(showT); clearInterval(tick); showT = tick = null; if (pill) pill.classList.remove('on'); }
+  $(document).on('shiny:busy', function () { busy = true; start(500); });
+  // two frames after "idle", so that the pill stays until the browser has drawn the new content
+  $(document).on('shiny:idle', function () { busy = false; requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(stop, 150); }); }); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.shiny-download-link');
+    if (!a || a.id === 'qr_pdf') return;
+    var url = a.getAttribute('href');
+    if (!url) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (a.classList.contains('bw-busy')) return;
+    a.classList.add('bw-busy'); files++; clearTimeout(showT); clearInterval(tick); showT = tick = null; start(0);
+    var name = 'download';
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      var m = /filename="?([^";]+)"?/.exec(r.headers.get('content-disposition') || ''); if (m) name = m[1];
+      return r.blob();
+    }).then(function (blob) {
+      var x = document.createElement('a'); x.href = URL.createObjectURL(blob); x.download = name; document.body.appendChild(x); x.click(); x.remove();
+      setTimeout(function () { URL.revokeObjectURL(x.href); }, 60000);
+    }).catch(function () { alert('The file could not be created. Please try again.'); })
+      .then(function () { a.classList.remove('bw-busy'); files--; stop(); });
+  }, true);
+})();
+)---")),
     # embedded in the website: the page reports how much of the app window is below the bottom of the screen,
     # and the floating buttons move up by that amount
     tags$script(HTML("window.addEventListener('message', function(e) { if (e.source !== window.parent || !e.data || e.data.type !== 'manypred-viewport') return; var h = Math.max(0, Math.min(Number(e.data.hidden) || 0, window.innerHeight - 110)); document.documentElement.style.setProperty('--dock-hidden', h + 'px'); });")),
@@ -1864,6 +1901,11 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 body:has(#computing-overlay.active) #busy-window { display: none !important; }
 /* many result cards: the browser only lays out and paints the ones near the screen */
 .scroll-row > .scenario-card { content-visibility: auto; contain-intrinsic-size: auto 330px auto 620px; }
+#wait-pill { position: fixed; z-index: 10300; top: 10px; left: var(--compute-x, 50%); transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: #fff; border: 1px solid #cfe9e2; border-radius: 999px; box-shadow: 0 6px 24px rgba(16,24,40,.18); padding: 8px 18px; font-size: .9rem; font-weight: 600; color: #0b5c55; white-space: nowrap; pointer-events: none; }
+#wait-pill.on { display: flex; }
+.wp-spin { width: 15px; height: 15px; border: 2px solid #cfe9e2; border-top-color: #0b5c55; border-radius: 50%; animation: pwqrspin .8s linear infinite; }
+.shiny-download-link.bw-busy { opacity: .55; cursor: progress; }
+body:has(#computing-overlay.active) #wait-pill, body:has(#busy-window[style*=flex]) #wait-pill { display: none !important; }
 /* keep numbers on one line and tiles aligned across cards */
 .scenario-card .card-table-section table.bf-summary-table { table-layout: auto !important; }
 .scenario-card .card-table-section table.bf-summary-table td:first-child, .scenario-card .card-table-section table.bf-summary-table th:first-child { width: auto !important; }
