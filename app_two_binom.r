@@ -820,6 +820,9 @@ ui <- page_sidebar(
   tags$head(
     tags$style(HTML(share_css)),
     tags$script(HTML(share_js)),
+    # embedded in the website: the page reports how much of the app window is below the bottom of the screen,
+    # and the floating buttons move up by that amount
+    tags$script(HTML("window.addEventListener('message', function(e) { if (e.source !== window.parent || !e.data || e.data.type !== 'manypred-viewport') return; var h = Math.max(0, Math.min(Number(e.data.hidden) || 0, window.innerHeight - 110)); document.documentElement.style.setProperty('--dock-hidden', h + 'px'); });")),
     # the mouse wheel (or a slight touch on a Magic Mouse) must not change number fields
     tags$script(HTML("document.addEventListener('wheel', function(e) { var t = e.target; if (t && t.type === 'number' && t === document.activeElement) e.preventDefault(); }, { passive: false });")),
     tags$script(HTML("(function(){ var t0=0, on=false, stage='', timer=null, el=null;
@@ -1848,6 +1851,8 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .vi-combo .vi-group-title { color: #0b5c55; }
 .vi-grid-combo { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) !important; align-items: end; }
 .vi-times { font-size: 1.4rem; color: #0b5c55; padding-bottom: 12px; line-height: 1; }
+.compute-dock { bottom: calc(22px + var(--dock-hidden, 0px)) !important; }
+#nf_run { bottom: calc(24px + var(--dock-hidden, 0px)) !important; }
 /* keep numbers on one line and tiles aligned across cards */
 .scenario-card .card-table-section table.bf-summary-table { table-layout: auto !important; }
 .scenario-card .card-table-section table.bf-summary-table td:first-child, .scenario-card .card-table-section table.bf-summary-table th:first-child { width: auto !important; }
