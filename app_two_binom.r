@@ -366,6 +366,8 @@ bf_conv_cumulative <- function(values, weights, h = 0.01) {
         off = cur$off + nxt$off,
         pmf = pmax(fft_convolve(cur$pmf, nxt$pmf), 0)
       )
+      keep <- which(cur$pmf > 1e-15 * max(cur$pmf))
+      cur <- list(off = cur$off + keep[1] - 1L, pmf = cur$pmf[keep[1]:keep[length(keep)]])
       out[[c]] <- list(off = cur$off, pmf = cur$pmf, h = h)
     }
   }
@@ -438,6 +440,9 @@ card_header_text <- function(n) {
   w <- c("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
   if (n == 1) "One Prediction" else paste(if (n <= 12) w[n] else n, "Joint Predictions")
 }
+
+# step between the labels on an axis "predictions 1 to k": at most 15 labels, round numbers
+k_tick_step <- function(n) { s <- c(1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000); s[which(n / s <= 15)[1]] }
 
 make_card <- function(id_prefix, title,
                       p_ctrl_value, p_exp_value,
@@ -828,9 +833,9 @@ ui <- page_sidebar(
     tags$script(HTML("(function(){ var t0=0, on=false, stage='', timer=null, el=null;
 function txt(){ var s=Math.round((Date.now()-t0)/1000); var kk=$('#n_cols').val(), rr=$('#n_rows').val(); var info=''; if(on==='simulate_data') info='k = '+kk+', '+rr+' scenario'+(rr==1?'':'s'); else if(on==='nf_run') info='k = '+kk; return {t: stage==='render' ? 'Rendering the results \\u2026' : 'Computing the results \\u2026', s: info + (info?' \\u00b7 ':'') + s + ' s'}; }
 function draw(){ if(!el) return; var x=txt(); el.querySelector('.bw-t').textContent=x.t; el.querySelector('.bw-s').textContent=x.s; }
-function show(id){ on=id; stage='compute'; t0=Date.now(); if(!el){ el=document.createElement('div'); el.id='busy-window'; el.innerHTML='<div class=\"bw-spin\"></div><div><div class=\"bw-t\"></div><div class=\"bw-s\"></div><div class=\"bw-h\">The result cards appear when this window closes. Large k or many scenarios can take a minute.</div></div>'; document.body.appendChild(el);} el.classList.remove('done'); el.querySelector('.bw-h').textContent='The result cards appear when this window closes. Large k or many scenarios can take a minute.'; el.style.display='none'; draw(); clearInterval(timer); timer=setInterval(draw,500); }
-function hide(){ if(!on) return; on=false; clearInterval(timer); if(!el) return; el.classList.add('done'); el.querySelector('.bw-t').textContent='Results are ready'; el.querySelector('.bw-s').textContent=''; el.querySelector('.bw-h').textContent=''; setTimeout(function(){ if(!on){ el.style.display='none'; el.classList.remove('done'); } }, 1100); }
-document.addEventListener('click', function(e){ var b=e.target.closest&&e.target.closest('#simulate_data, #nf_run'); if(b) show(b.id); }, true);
+function show(id){ on=id; stage='compute'; t0=Date.now(); if(!el){ el=document.createElement('div'); el.id='busy-window'; el.innerHTML='<div class=\"bw-spin\"></div><div><div class=\"bw-t\"></div><div class=\"bw-s\"></div><div class=\"bw-h\">The result cards appear when this window closes. Large k or many scenarios can take a minute.</div></div>'; document.body.appendChild(el);} el.classList.remove('done'); el.querySelector('.bw-h').textContent='The result cards appear when this window closes. Large k or many scenarios can take a minute.'; el.style.display='flex'; var btn=document.getElementById(id); if(btn) btn.classList.add('bw-busy'); draw(); clearInterval(timer); timer=setInterval(draw,500); }
+function hide(){ if(!on) return; on=false; clearInterval(timer); document.querySelectorAll('.bw-busy').forEach(function(b){ b.classList.remove('bw-busy'); }); if(!el) return; el.classList.add('done'); el.querySelector('.bw-t').textContent='Results are ready'; el.querySelector('.bw-s').textContent=''; el.querySelector('.bw-h').textContent=''; setTimeout(function(){ if(!on){ el.style.display='none'; el.classList.remove('done'); } }, 1100); }
+document.addEventListener('click', function(e){ var b=e.target.closest&&e.target.closest('#simulate_data, #nf_run'); if(!b) return; if(on){ e.stopImmediatePropagation(); e.preventDefault(); return; } show(b.id); }, true);
 $(document).on('shiny:value', function(){ if(on && el){ stage='render'; el.style.display='flex'; draw(); } });
 $(document).on('shiny:idle', function(){ if(on) setTimeout(function(){ if(on && !$('html').hasClass('shiny-busy')) hide(); }, 400); });
 })();")),
@@ -1855,6 +1860,10 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 #nf_run { bottom: calc(24px + var(--dock-hidden, 0px)) !important; }
 .compute-dock { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(2 * (100vw - var(--compute-x, 60vw)) - 16px); border-radius: 26px; }
 .compute-dock .btn { white-space: nowrap; }
+#simulate_data.bw-busy, #nf_run.bw-busy { opacity: .55; pointer-events: none; cursor: progress; }
+body:has(#computing-overlay.active) #busy-window { display: none !important; }
+/* many result cards: the browser only lays out and paints the ones near the screen */
+.scroll-row > .scenario-card { content-visibility: auto; contain-intrinsic-size: auto 330px auto 620px; }
 /* keep numbers on one line and tiles aligned across cards */
 .scenario-card .card-table-section table.bf-summary-table { table-layout: auto !important; }
 .scenario-card .card-table-section table.bf-summary-table td:first-child, .scenario-card .card-table-section table.bf-summary-table th:first-child { width: auto !important; }
@@ -2870,9 +2879,9 @@ var ctx = overlay.getContext('2d');
           div(class = "compute-dock",
             actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-            conditionalPanel(condition = "output.vi_has", style = "display:none;",
+            conditionalPanel(condition = "output.vi_has",
               downloadButton("vi_dl_pdf", "Save plot", class = "btn btn-outline-secondary btn-sm dock-btn")),
-            conditionalPanel(condition = "output.vi_has", style = "display:none;",
+            conditionalPanel(condition = "output.vi_has",
               downloadButton("vi_dl_csv", "Save CSV", class = "btn btn-outline-secondary btn-sm dock-btn")))
         ),
         uiOutput("vi_note"),
@@ -5255,7 +5264,7 @@ server <- function(input, output, session) {
           ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
           tickfont = list(size = 12, color = "#334155"),
           tickmode = "linear",
-          dtick = 1
+          dtick = k_tick_step(input$n_cols)
         ),
         yaxis = list(
           title = list(text = prob_axis_name(length(x)), font = list(size = 13, color = "#334155")),
@@ -5618,7 +5627,7 @@ server <- function(input, output, session) {
           showgrid = FALSE, zeroline = FALSE,
           showline = TRUE, linecolor = "#d8e2ef", linewidth = 1,
           ticks = "outside", tickcolor = "#d8e2ef", ticklen = 5,
-          tickfont = list(size = 12, color = "#334155"), tickmode = "linear", dtick = 1,
+          tickfont = list(size = 12, color = "#334155"), tickmode = "linear", dtick = k_tick_step(n_cols),
           range = list(0.5, input$n_cols + 0.5)
         ),
         yaxis = list(
@@ -5669,7 +5678,7 @@ server <- function(input, output, session) {
     ) |>
       layout(
         font  = list(family = "Inter, system-ui, sans-serif", color = "#1f2937"),
-        xaxis = list(title = "Joint across predictions 1 to k", tickangle = 0, dtick = 1, nticks = min(n_cols_val, 15)),
+        xaxis = list(title = "Joint across predictions 1 to k", tickangle = 0, dtick = k_tick_step(n_cols_val)),
         yaxis = list(title = "Sample size per group per prediction"),
         paper_bgcolor = "#ffffff", plot_bgcolor = "#ffffff",
         margin = list(l = 70, r = 20, t = 40, b = 60)
