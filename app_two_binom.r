@@ -1830,7 +1830,7 @@ input[type=number] {
 }
 
 /* ---------- Hypothesis tab ---------- */
-.hyp-tab-shell { max-width: 1200px; }
+.hyp-tab-shell { max-width: 1200px; margin-left: auto; margin-right: auto; }
 .hyp-table-box {
   padding: 12px 14px;
   background: #f8fafc;
@@ -2853,8 +2853,8 @@ var ctx = overlay.getContext('2d');
     nav_panel(
       title = tagList(icon("list-check"), " Predictions and assumptions"),
       value = "hypotheses",
-      tab_header("Predictions and assumptions: One-sided hypotheses about two groups", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
       div(class = "hyp-tab-shell",
+        tab_header("Predictions and assumptions: One-sided hypotheses about two groups", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
         div(class = "hyp-table-box",
           uiOutput("hypotheses_tab_ui")
         )

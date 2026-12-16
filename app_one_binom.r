@@ -1685,7 +1685,7 @@ body {
 }
 
 /* ---------- Hypothesis tab ---------- */
-.hyp-tab-shell { max-width: 1100px; }
+.hyp-tab-shell { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .hyp-table-box {
   padding: 12px 14px;
   background: #f8fafc;
@@ -2663,8 +2663,8 @@ if (window.Shiny) {
     nav_panel(
       title = tagList(icon("list-check"), " Predictions and assumptions"),
       value = "hypotheses",
-      tab_header("Predictions and assumptions: One-sided hypotheses about one proportion", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
       div(class = "hyp-tab-shell",
+        tab_header("Predictions and assumptions: One-sided hypotheses about one proportion", "Define the hypotheses of each prediction and the parameter values assumed when computing power or support."),
         div(class = "hyp-table-box",
           uiOutput("hypotheses_tab_ui")
         )
