@@ -1708,7 +1708,7 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .scenario-card .metric-label { min-height: 5.6em !important; font-size: 0.7rem !important; }
 .scenario-card .metric-label small, .scenario-card .metric-label .metric-sub { display: block; white-space: nowrap; }
 .compute-dock { position: fixed; bottom: 22px; left: var(--compute-x, 60%); transform: translateX(-50%); z-index: 1040; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.94); padding: 7px 12px; border-radius: 999px; box-shadow: 0 6px 22px rgba(11,92,85,.28); }
-.compute-dock #simulate_data { position: static !important; transform: none !important; box-shadow: none !important; }
+.compute-dock #simulate_data, .compute-dock #vi_run { position: static !important; transform: none !important; box-shadow: none !important; }
 .dock-after { display: none; }
 .dock-after.on { display: contents; }
 .compute-dock .dropdown-menu { margin-bottom: 16px !important; }
@@ -2668,15 +2668,21 @@ if (window.Shiny) {
         ),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
-          actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
-                       class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
           conditionalPanel(condition = "output.vi_has",
             tags$details(class = "vi-opts", tags$summary("Plot options"),
               selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
               conditionalPanel(condition = "output.vi_has && input.vi_layout !== 'one'",
             selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")))),
-          conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_pdf", "Save plot", class = "btn-sm")),
-          conditionalPanel(condition = "output.vi_has", downloadButton("vi_dl_csv", "Save CSV", class = "btn-sm"))
+          div(class = "compute-dock",
+            actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
+                       class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
+            conditionalPanel(condition = "output.vi_has",
+              tags$div(class = "dropdown dropup d-inline-block",
+                tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
+                            icon("download"), " Export"),
+                tags$ul(class = "dropdown-menu",
+                  tags$li(downloadButton("vi_dl_pdf", "Save plot", class = "dropdown-item")),
+                  tags$li(downloadButton("vi_dl_csv", "Save CSV", class = "dropdown-item"))))))
         ),
         uiOutput("vi_note"),
         div(id = "vi_busy", class = "vi-busy", div(class = "vi-spin"), span(id = "vi_busy_txt", "Drawing \u2026")),
