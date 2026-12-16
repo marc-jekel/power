@@ -795,11 +795,12 @@ ui <- page_sidebar(
 )---")),
     # embedded in the website: the page reports how much of the app window is below the bottom of the screen,
     # and the floating buttons move up by that amount
-    tags$script(HTML("window.addEventListener('message', function(e) { if (e.source !== window.parent || !e.data || e.data.type !== 'manypred-viewport') return; var h = Math.max(0, Math.min(Number(e.data.hidden) || 0, window.innerHeight - 110)); document.documentElement.style.setProperty('--dock-hidden', h + 'px'); });")),
+    tags$script(HTML("window.addEventListener('message', function(e) { if (e.source !== window.parent || !e.data || e.data.type !== 'manypred-viewport') return; var h = Math.max(0, Math.min(Number(e.data.hidden) || 0, window.innerHeight - 110)); document.documentElement.style.setProperty('--dock-hidden', h + 'px'); var top = Math.max(0, Math.min(Number(e.data.above) || 0, window.innerHeight)); document.documentElement.style.setProperty('--mid-y', Math.max(70, (top + window.innerHeight - h) / 2) + 'px'); });")),
     # the mouse wheel (or a slight touch on a Magic Mouse) must not change number fields
     tags$script(HTML("document.addEventListener('wheel', function(e) { var t = e.target; if (t && t.type === 'number' && t === document.activeElement) e.preventDefault(); }, { passive: false });")),
     tags$script(HTML("(function(){ var t0=0, on=false, stage='', timer=null, el=null;
-function txt(){ var s=Math.round((Date.now()-t0)/1000); var kk=$('#n_cols').val(), rr=$('#n_rows').val(); var info=''; if(on==='simulate_data') info='k = '+kk+', '+rr+' scenario'+(rr==1?'':'s'); else if(on==='nf_run') info='k = '+kk; return {t: stage==='render' ? 'Rendering the results \\u2026' : 'Computing the results \\u2026', s: info + (info?' \\u00b7 ':'') + s + ' s'}; }
+function txt(){ var s=Math.round((Date.now()-t0)/1000); var kk=$('#n_cols').val(), rr=$('#n_rows').val(); var info=''; if(on==='simulate_data') info='k = '+kk+', '+rr+' scenario'+(rr==1?'':'s'); else if(on==='nf_run') info='k = '+kk; return {t: stage==='render' ? 'Rendering the results \\u2026' : 'Computing the results \\u2026', s: info + (info?' \\u00b7 ':'') + s + ' s' + done()}; }
+function done(){ var m=/^Scenario (\\d+) \\/ (\\d+)$/.exec($('#computing-step-text').text()); return m && $('#computing-overlay').hasClass('active') ? ' \\u00b7 '+m[1]+' of '+m[2]+' scenarios done' : ''; }
 function draw(){ if(!el) return; var x=txt(); el.querySelector('.bw-t').textContent=x.t; el.querySelector('.bw-s').textContent=x.s; }
 function show(id){ on=id; stage='compute'; t0=Date.now(); if(!el){ el=document.createElement('div'); el.id='busy-window'; el.innerHTML='<div class=\"bw-spin\"></div><div><div class=\"bw-t\"></div><div class=\"bw-s\"></div><div class=\"bw-h\">The result cards appear when this window closes. Large k or many scenarios can take a minute.</div></div>'; document.body.appendChild(el);} el.classList.remove('done'); el.querySelector('.bw-h').textContent='The result cards appear when this window closes. Large k or many scenarios can take a minute.'; el.style.display='flex'; var btn=document.getElementById(id); if(btn) btn.classList.add('bw-busy'); draw(); clearInterval(timer); timer=setInterval(draw,500); }
 function hide(){ if(!on) return; on=false; clearInterval(timer); document.querySelectorAll('.bw-busy').forEach(function(b){ b.classList.remove('bw-busy'); }); if(!el) return; el.classList.add('done'); el.querySelector('.bw-t').textContent='Results are ready'; el.querySelector('.bw-s').textContent=''; el.querySelector('.bw-h').textContent=''; setTimeout(function(){ if(!on){ el.style.display='none'; el.classList.remove('done'); } }, 1100); }
@@ -1759,12 +1760,13 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .compute-dock { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(2 * (100vw - var(--compute-x, 60vw)) - 16px); border-radius: 26px; }
 .compute-dock .btn { white-space: nowrap; }
 #simulate_data.bw-busy, #nf_run.bw-busy { opacity: .55; pointer-events: none; cursor: progress; }
-body:has(#computing-overlay.active) #busy-window { display: none !important; }
+body:has(#busy-window[style*=flex]) #computing-overlay { display: none !important; }
 /* many result cards: the browser only lays out and paints the ones near the screen */
 .scroll-row > .scenario-card { content-visibility: auto; contain-intrinsic-size: auto 330px auto 620px; }
-#wait-pill { position: fixed; z-index: 10300; top: 10px; left: var(--compute-x, 50%); transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: #fff; border: 1px solid #cfe9e2; border-radius: 999px; box-shadow: 0 6px 24px rgba(16,24,40,.18); padding: 8px 18px; font-size: .9rem; font-weight: 600; color: #0b5c55; white-space: nowrap; pointer-events: none; }
+#wait-pill { position: fixed; z-index: 10450; left: var(--compute-x, 50%); top: var(--mid-y, 45vh); transform: translate(-50%, -50%); display: none; align-items: center; gap: 18px; min-width: 300px; background: #fff; border: 2px solid #0b5c55; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(15,23,42,.18), 0 18px 60px rgba(16,24,40,.35); padding: 22px 30px; font-size: 1.2rem; font-weight: 700; color: #0f1f1c; white-space: nowrap; pointer-events: none; }
 #wait-pill.on { display: flex; }
-.wp-spin { width: 15px; height: 15px; border: 2px solid #cfe9e2; border-top-color: #0b5c55; border-radius: 50%; animation: pwqrspin .8s linear infinite; }
+.wp-spin { flex: none; width: 34px; height: 34px; border: 4px solid #cfe9e2; border-top-color: #0b5c55; border-radius: 50%; animation: pwqrspin .8s linear infinite; }
+#vi_busy { display: none !important; }
 .shiny-download-link.bw-busy { opacity: .55; cursor: progress; }
 body:has(#computing-overlay.active) #wait-pill, body:has(#busy-window[style*=flex]) #wait-pill { display: none !important; }
 /* keep numbers on one line and tiles aligned across cards */
@@ -1779,7 +1781,7 @@ body:has(#computing-overlay.active) #wait-pill, body:has(#busy-window[style*=fle
 .dock-after.on { display: contents; }
 .compute-dock .dropdown-menu { margin-bottom: 16px !important; }
 .compute-dock .dock-btn, .compute-dock .dropdown > .btn { border-radius: 999px; padding: 6px 14px; }
-#busy-window { position: fixed; z-index: 10400; left: var(--compute-x, 50%); top: 42%; transform: translate(-50%, -50%); display: none; align-items: center; gap: 16px; background: #fff; border: 1px solid #e2e6ee; border-radius: 16px; padding: 18px 26px; box-shadow: 0 14px 44px rgba(16,24,40,.22); pointer-events: none; max-width: 440px; }
+#busy-window { position: fixed; z-index: 10400; left: var(--compute-x, 50%); top: var(--mid-y, 45vh); transform: translate(-50%, -50%); display: none; align-items: center; gap: 16px; background: #fff; border: 1px solid #e2e6ee; border-radius: 16px; padding: 18px 26px; box-shadow: 0 14px 44px rgba(16,24,40,.22); pointer-events: none; max-width: 440px; }
 #busy-window.done .bw-spin { border-color: #0b5c55; animation: none; position: relative; }
 #busy-window.done .bw-spin::after { content: '\\2713'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%); color: #0b5c55; font-weight: 700; }
 #busy-window .bw-t { font-size: 1.05rem; font-weight: 600; color: #1f2430; }
@@ -1943,6 +1945,21 @@ input[type=number]::-webkit-inner-spin-button {
 input[type=number] {
   -moz-appearance: textfield;
 }
+/* ---- one look for every feedback window: white card, teal frame, spinner on the left, centred on the visible screen ---- */
+#busy-window, #wait-pill, #computing-overlay .computing-card, .pw-qr-card.pw-qr-wait, .pw-toast { box-sizing: border-box !important; width: 380px !important; max-width: calc(100vw - 32px) !important; min-width: 0 !important; background: #fff !important; color: #0f1f1c !important; border: 2px solid #0b5c55 !important; border-radius: 16px !important; padding: 22px 26px !important; text-align: left !important; font-size: 1.15rem; font-weight: 700; white-space: normal !important; }
+#busy-window, #wait-pill { box-shadow: 0 0 0 100vmax rgba(15,23,42,.18), 0 18px 60px rgba(16,24,40,.35) !important; gap: 18px !important; }
+#computing-overlay { background: rgba(15,23,42,.18) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#computing-overlay .computing-card { position: absolute !important; left: 50%; top: var(--mid-y, 45vh); transform: translate(-50%, -50%); margin: 0 !important; display: grid !important; grid-template-columns: 34px 1fr; column-gap: 18px; align-items: center; box-shadow: 0 18px 60px rgba(16,24,40,.35) !important; }
+#computing-overlay .computing-card > * { grid-column: 2; margin: 0 !important; text-align: left !important; }
+#computing-overlay .computing-ring { grid-column: 1; grid-row: 1 / span 3; }
+#computing-overlay .computing-progress-wrap { display: none !important; }
+#computing-overlay .computing-title, #busy-window .bw-t { font-size: 1.15rem !important; font-weight: 700 !important; color: #0f1f1c !important; }
+#computing-overlay .computing-sub, #computing-overlay .computing-step, #busy-window .bw-s { font-size: .9rem !important; font-weight: 500 !important; color: #0b5c55 !important; }
+#busy-window .bw-h { display: none !important; }
+#computing-overlay .computing-ring, #busy-window .bw-spin, .wp-spin, .pw-qr-spin { box-sizing: border-box !important; flex: none; width: 34px !important; height: 34px !important; border: 4px solid #cfe9e2 !important; border-top-color: #0b5c55 !important; border-radius: 50% !important; }
+#busy-window.done .bw-spin { border-color: #0b5c55 !important; }
+.pw-qr-card.pw-qr-wait { gap: 18px !important; flex-direction: row !important; }
+.pw-toast { top: var(--mid-y, 45vh) !important; bottom: auto !important; transform: translate(-50%, -50%) !important; z-index: 10600; box-shadow: 0 18px 60px rgba(16,24,40,.35) !important; text-align: center !important; }
     ")),
     tags$script(HTML("
       window.syncedScrollLeft = 0;
@@ -4640,7 +4657,7 @@ server <- function(input, output, session) {
         list(title = "Computing power...", sub = sub_text, step = "Running in parallel..."))
     } else {
       session$sendCustomMessage("show_computing_overlay",
-        list(title = "Computing power...", sub = sub_text, progress = 0, step = "Starting..."))
+        list(title = "Computing power...", sub = sub_text, progress = 0, step = ""))
     }
     compute_pending(TRUE)
   }, ignoreInit = TRUE)
