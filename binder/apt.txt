@@ -1,2 +1,5 @@
 libcairo2-dev
 fonts-dejavu
+texlive-latex-recommended
+texlive-latex-extra
+texlive-fonts-recommended

@@ -1,7 +1,7 @@
 # Table 7: sample size for 30 joint predictions (one group)
-source("_helpers.R")
-n7 <- find_n(target = c(0.8, 0.9, 0.95), k = 30); print(n7)
-n7h0 <- find_n(target = 0.95, k = 30, compare = "h0"); print(n7h0)
-table_pdf(list("Conventional and Bayes factor power (BF(jH_A vs UBM) > tau)" = as.data.frame(n7),
-               "Bayes factor power for BF(jH_A vs jH_0) > tau" = as.data.frame(n7h0)),
-          out_file("Tbl_7_Sample_Size.pdf"), "Table 7: sample size for 30 joint predictions")
+source("_helpers.R"); source("_paper_tables.R")
+d <- find_n(target = c(0.8, 0.9, 0.95), k = 30); print(d)
+paper_table("Tbl_7_Sample_Size", 7, "Taylor's Minimum Required Sample Size for Various Required Power Levels", "clcccc",
+  c(sample_size_head, sample_size_rows(d, "1")),
+  "Conventional power with $\\alpha = 0.05$ and BF power for $jH_A$ versus $UBM$ at $\\tau = 10$. We consider $k$ = 30 predictions, each $H_0: \\theta \\leq 0.5, H_A: \\theta \\gg 0.5$. We use $\\theta = .6$ in all predictions, without Bonferroni-correction.",
+  width = 7.6, height = 4)
