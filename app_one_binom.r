@@ -1712,9 +1712,14 @@ details.card-single-group > summary::-webkit-details-marker { display: none; }
 details.card-single-group > summary::before { content: '\\25B8  '; }
 details.card-single-group[open] > summary::before { content: '\\25BE  '; }
 details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
-.vi-opts { display: inline-block; vertical-align: top; position: relative; }
-.vi-opts > summary { cursor: pointer; font-size: 0.82rem; color: #334155; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 5px; background: #f8fafc; list-style: none; }
-.vi-opts[open] > div, .vi-opts[open] > .form-group { margin-top: 6px; }
+.vi-opts { display: flex; flex-wrap: wrap; gap: 10px; }
+.vi-opts .form-group { margin: 0; width: auto; }
+.vi-opts .shiny-options-group { display: inline-flex; border: 1px solid #0b5c55; border-radius: 6px; overflow: hidden; }
+.vi-opts .shiny-options-group label.radio-inline { margin: 0; padding: 0; cursor: pointer; }
+.vi-opts label.radio-inline input { position: absolute; opacity: 0; margin: 0; }
+.vi-opts label.radio-inline span { display: block; padding: 5px 12px; font-size: 0.82rem; color: #0b5c55; background: #fff; }
+.vi-opts label.radio-inline input:checked + span { background: #0b5c55; color: #fff; }
+.vi-opts label.radio-inline input:focus-visible + span { text-decoration: underline; }
 #simulate_data, #nf_run, #vi_run { font-size: 1.02rem !important; font-weight: 600; padding: 9px 26px !important; border-radius: 9px !important; box-shadow: 0 2px 8px rgba(11,92,85,.28); letter-spacing: 0.01em; }
 #simulate_data:hover, #nf_run:hover, #vi_run:hover { box-shadow: 0 3px 12px rgba(11,92,85,.4); }
 #simulate_data .fa, #nf_run .fa, #vi_run .fa { margin-right: 4px; }
@@ -2745,11 +2750,11 @@ if (window.Shiny) {
         ),
         uiOutput("vi_summary"),
         div(class = "vi-actions",
-          conditionalPanel(condition = "output.vi_has",
-            tags$details(class = "vi-opts", tags$summary("Plot options"),
-              selectInput("vi_layout", NULL, width = "210px", choices = c("One block per m" = "blocks", "All in one plot (colour = m)" = "one"), selected = "blocks"),
-              conditionalPanel(condition = "output.vi_has && input.vi_layout !== 'one'",
-            selectInput("vi_xscale", NULL, width = "210px", choices = c("Same scale in all blocks" = "same", "Own scale per block" = "separate"), selected = "same")))),
+          conditionalPanel(condition = "output.vi_multi",
+            div(class = "vi-opts",
+              radioButtons("vi_layout", NULL, inline = TRUE, choices = c("One block per m" = "blocks", "All in one plot" = "one"), selected = "blocks"),
+              conditionalPanel(condition = "input.vi_layout !== 'one'",
+                radioButtons("vi_xscale", NULL, inline = TRUE, choices = c("Same x-axis" = "same", "Own x-axis per block" = "separate"), selected = "same")))),
           div(class = "compute-dock",
             actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
@@ -3607,11 +3612,13 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     heights <- c(heights, max(d$y) + 3.2 + (if (multi) 1.2 else 0))
   }
   hh <- heights / sum(heights); tops <- 1 - c(0, cumsum(hh))[seq_along(hh)]       # panels are stacked from the top in the given order
-  p <- subplot(panels, nrows = length(panels), heights = hh, margin = 0.02, titleX = TRUE, titleY = TRUE)
-  ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
+  px <- round(sum(heights) * (if (one) 14 else max(20, min(30, 750 / sum(heights)))) + 90)
+  p <- subplot(panels, nrows = length(panels), heights = hh, margin = min(0.06, 40 / px), titleX = TRUE, titleY = TRUE)   # 40 px on each side of a block
+  gap <- min(0.06, 40 / px)
+  ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] - (if (i > 1L) gap else 0) + 4 / px, xref = "paper", yref = "paper",
                                                      xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
   p <- layout(p, annotations = ann)
-  config(layout(p, height = round(sum(heights) * (if (one) 14 else max(20, min(30, 750 / sum(heights)))) + 90), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
+  config(layout(p, height = px, margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
                 font = list(size = 11), showlegend = FALSE), displaylogo = FALSE)
 }
 
@@ -6768,8 +6775,8 @@ server <- function(input, output, session) {
     if (!is.null(inp$vi_m)) updateTextInput(session, "vi_m", value = as.character(inp$vi_m))
     if (!is.null(inp$vi_theta_v)) updateTextInput(session, "vi_theta_v", value = as.character(inp$vi_theta_v))
     if (!is.null(inp$vi_n)) updateTextInput(session, "vi_n", value = as.character(inp$vi_n))
-    if (!is.null(inp$vi_xscale)) updateSelectInput(session, "vi_xscale", selected = inp$vi_xscale)
-    if (!is.null(inp$vi_layout)) updateSelectInput(session, "vi_layout", selected = inp$vi_layout)
+    if (!is.null(inp$vi_xscale)) updateRadioButtons(session, "vi_xscale", selected = inp$vi_xscale)
+    if (!is.null(inp$vi_layout)) updateRadioButtons(session, "vi_layout", selected = inp$vi_layout)
     if (!is.null(inp$main_tabs) && inp$main_tabs %in% share_tab_ids) bslib::nav_select("main_tabs", inp$main_tabs, session = session)
     if (identical(inp$main_tabs, "violations")) shinyjs::delay(2500, shinyjs::click("vi_run"))
   }
@@ -6913,6 +6920,8 @@ server <- function(input, output, session) {
 
   output$vi_has <- reactive(!is.null(vi_res()))
   outputOptions(output, "vi_has", suspendWhenHidden = FALSE)
+  output$vi_multi <- reactive(!is.null(vi_res()) && length(unique(vi_res()$rows$m)) > 1L)
+  outputOptions(output, "vi_multi", suspendWhenHidden = FALSE)
 
   output$vi_plotly <- renderPlotly({
     res <- vi_res(); req(res)
