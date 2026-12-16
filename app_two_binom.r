@@ -1475,7 +1475,7 @@ input[type=number] {
 .scroll-row {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 285px;
+  grid-auto-columns: minmax(330px, max-content);
   gap: 0.85rem;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1849,6 +1849,8 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .vi-grid-combo { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) !important; align-items: end; }
 .vi-times { font-size: 1.4rem; color: #0b5c55; padding-bottom: 12px; line-height: 1; }
 /* keep numbers on one line and tiles aligned across cards */
+.scenario-card .card-table-section table.bf-summary-table { table-layout: auto !important; }
+.scenario-card .card-table-section table.bf-summary-table td:first-child, .scenario-card .card-table-section table.bf-summary-table th:first-child { width: auto !important; }
 .scenario-card .card-table-section table td, .scenario-card .card-table-section table th { white-space: nowrap !important; font-size: 0.76rem !important; padding-left: 5px !important; padding-right: 5px !important; }
 .scenario-card .metric-label { min-height: 5.6em !important; font-size: 0.7rem !important; }
 .scenario-card .metric-label small, .scenario-card .metric-label .metric-sub { display: block; white-space: nowrap; }
