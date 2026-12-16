@@ -366,8 +366,6 @@ bf_conv_cumulative <- function(values, weights, h = 0.01) {
         off = cur$off + nxt$off,
         pmf = pmax(fft_convolve(cur$pmf, nxt$pmf), 0)
       )
-      keep <- which(cur$pmf > 1e-15 * max(cur$pmf))
-      cur <- list(off = cur$off + keep[1] - 1L, pmf = cur$pmf[keep[1]:keep[length(keep)]])
       out[[c]] <- list(off = cur$off, pmf = cur$pmf, h = h)
     }
   }
