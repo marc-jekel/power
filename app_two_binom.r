@@ -1831,6 +1831,9 @@ input[type=number] {
 
 /* ---------- Hypothesis tab ---------- */
 .hyp-tab-shell { max-width: 1200px; margin-left: auto; margin-right: auto; }
+.tab-pane[data-value=sample_size] { max-width: 960px; margin-left: auto; margin-right: auto; }
+.tab-pane[data-value=sample_size] > div:last-child { margin-left: auto; margin-right: auto; }
+.tab-pane[data-value=violations] > .dashboard-shell, .tab-pane[data-value=data_analysis] > .dashboard-shell { width: 100%; max-width: 1108px; margin-left: auto; margin-right: auto; }
 .hyp-table-box {
   padding: 12px 14px;
   background: #f8fafc;
