@@ -3451,7 +3451,7 @@ pp_draw <- function(d, dl, k, m, tau, strength_lab = expression(theta[0])) {
   tv <- sort(unique(d$theta_v)); has_none <- any(is.na(d$theta_v))
   vals <- if (has_none && !length(tv)) NA_real_ else tv
   step <- n_N + rh
-  centre <- if (length(tv) > 1) (tv - min(tv)) / min(diff(tv)) * step else rep(0, max(1, length(vals)))
+  centre <- (seq_along(vals) - 1) * step                                    # equal gaps: gaps in proportion to the value left large empty areas and overlapping N labels
   names(centre) <- if (has_none && !length(tv)) "none" else as.character(tv)
   i_row <- match(d$n, N_vals); y_row <- unname(centre[vkey]) - (n_N - 1) / 2 + (i_row - 1)
   y_lim <- c(min(y_row) - 0.6, max(y_row) + rh + 0.2)
@@ -3541,7 +3541,6 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     for (g in rev(groups)) {
       idx <- if (is.na(g)) which(is.na(d$theta_v)) else which(d$theta_v == g)
       nn <- sort(unique(d$n[idx])); mg <- sort(unique(d$m[idx]))
-      if (!one && !multi && length(groups) > 1L && !anyNA(groups)) y0 <- (g - min(groups)) / min(diff(sort(groups))) * (length(nn) + 0.9)   # spaced in proportion to the value, as in the manuscript          # every (N, m) gets its own row, so each density has its own box right below
       d$y[idx] <- y0 + (match(d$n[idx], nn) - 1) * length(mg) + (length(mg) - match(d$m[idx], mg))
       centers <- c(centers, mean(unique(d$y[idx]))); glab <- c(glab, if (is.na(g)) "none" else formatC(g, format = "f", digits = 2))
       y0 <- y0 + length(nn) * length(mg) + 1.1
