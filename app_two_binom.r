@@ -442,6 +442,14 @@ card_header_text <- function(n) {
 # step between the labels on an axis "predictions 1 to k": at most 15 labels, round numbers
 k_tick_step <- function(n) { s <- c(1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000); s[which(n / s <= 15)[1]] }
 
+# Many result cards: write each card's HTML directly and resolve the shared dependencies only once. Resolving them
+# again for every one of e.g. 90 cards took most of the time needed to build a row. The HTML is the same.
+cards_html <- function(cards) {
+  deps <- htmltools::resolveDependencies(htmltools::findDependencies(cards[seq_len(min(2L, length(cards)))]), resolvePackageDir = FALSE)
+  html <- paste(vapply(cards, function(x) as.character(htmltools::doRenderTags(x)), character(1)), collapse = "")
+  htmltools::attachDependencies(htmltools::HTML(html), deps)
+}
+
 make_card <- function(id_prefix, title,
                       p_ctrl_value, p_exp_value,
                       h1_relation, h1_ref,
@@ -4691,10 +4699,17 @@ server <- function(input, output, session) {
   # Per-row renders: each rebuilds independently when its row's data changes.
   # The row-side (N input + total) is a separate output so it never re-renders
   # due to hypothesis or results changes — preventing mid-edit value resets.
+  # The row outputs are (re)defined only when the size of the grid really changes. reactiveVal ignores an identical
+  # value, so pressing Compute no longer rebuilds all cards once before the results are there.
+  grid_dims <- reactiveVal(NULL)
   observe({
     req(n_rows_d(), n_cols_d(), grid_render_ok())
-    n_rows <- confirmed_n_rows() %||% n_rows_d()
-    n_cols <- confirmed_n_cols() %||% n_cols_d()
+    grid_dims(c(n_rows_d(), confirmed_n_rows() %||% n_rows_d(), confirmed_n_cols() %||% n_cols_d()))
+  })
+  observe({
+    dims <- req(grid_dims())
+    n_rows <- dims[[2]]
+    n_cols <- dims[[3]]
 
     for (r in seq_len(n_rows)) {
       local({
@@ -4789,7 +4804,7 @@ server <- function(input, output, session) {
             )
           })
 
-          div(class = "scroll-row", !!!cards)
+          div(class = "scroll-row", cards_html(cards))
         })
       })
     }
