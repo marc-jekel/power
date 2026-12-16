@@ -4312,9 +4312,9 @@ server <- function(input, output, session) {
   # Name of the frequentist number: Conventional power while every theta is inside H_A,
   # otherwise a neutral description (flag_n: how many predictions decide the switch).
   # upto = TRUE (result cards, which are cumulative): name the tests the number refers to.
-  freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE, html = FALSE) {
+  freq_metric_name <- function(n_pred, flag_n = n_pred, upto = FALSE, html = FALSE, outside = outside_ha(flag_n)) {
     rule_any <- identical(input$conv_rule, "any")
-    inside   <- !outside_ha(flag_n)
+    inside   <- !outside
     if (n_pred <= 1) return(if (inside) "Power: test significant" else "Probability test significant")
     head <- if (inside) "Power: " else "Probability "
     what <- if (rule_any) "at least one of first " else "all of first "
@@ -6452,6 +6452,9 @@ server <- function(input, output, session) {
           results_valid_val  <- isolate(results_valid())
           row_obj <- if (results_valid_val) get_row_sim(paste0("row_sim_", rr)) else NULL
 
+          # one check over all k predictions per row, not one per card (k x k reads were the slowest part of drawing)
+          outside_all <- outside_ha(n_cols)
+
           cards <- lapply(seq_len(n_cols), function(c) {
             sim_obj <- NULL
             if (!is.null(row_obj) && length(row_obj$summaries) >= c) sim_obj <- row_obj$summaries[[c]]
@@ -6464,7 +6467,7 @@ server <- function(input, output, session) {
               h1_boundary  = stored[[paste0("col_", c, "_h1_ref")]],
               offset       = h1_wiggle_val,
               power_value  = if (!is.null(row_obj)) row_obj$power_values[c] else NA_real_,
-              freq_label   = freq_metric_name(c, n_cols, upto = TRUE, html = TRUE),
+              freq_label   = freq_metric_name(c, n_cols, upto = TRUE, html = TRUE, outside = outside_all),
               mean_bf_h0   = if (!is.null(sim_obj)) sim_obj$mean_bf_h0   else NA_real_,
               mean_bf_ha   = if (!is.null(sim_obj)) sim_obj$mean_bf_ha   else NA_real_,
               mean_bf_ratio = if (!is.null(sim_obj)) sim_obj$mean_bf_ratio else NA_real_,
