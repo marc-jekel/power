@@ -1022,6 +1022,7 @@ body {
 }
 .app-version {
   flex: 0 0 auto;
+  text-decoration: none;
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted);
@@ -1052,6 +1053,7 @@ body {
 }
 .sidebar-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: auto;
