@@ -70,6 +70,8 @@ Each scenario row shows the total number of participants and has its own $N$ inp
   \item The buttons \textit{Show outcome distribution} (a sortable list of all outcomes with probabilities and Bayes factors) and \textit{Show BF distribution}, which shows the distribution of the three Bayes factors across simulated data sets (half violin with box and median; the printed median and percentages are exact; very large and very small Bayes factors appear on the axis as powers of ten) and offers \textit{Save plot}.
 \end{itemize}
 
+\textit{Windows with plots and tables.} \textit{Show plot} in a scenario row draws conventional power and Bayes factor power of that scenario against the predictions 1 to $k'$. \textit{Power curves} does the same for all scenarios. The heatmap shows one of three measures: BF($jH_A$ vs UBM), BF($jH_A$ vs $jH_0$), or conventional power. Each of these windows has \textit{Save plot}, which downloads a PDF, and closes with \textit{Dismiss}. The outcome distribution lists one row per possible number of successes, with its probability under the assumed value and its Bayes factor.
+
 \subsection*{Support Instead of Power}
 
 If the effect you assume does not lie inside $H_A$ for at least one prediction, the result is no power. This includes the case of no effect, in which you assume the threshold value itself ($\theta_A = \theta_0$). The app then shows the note ``Not a power analysis'' and renames ``Power'' to ``Support'', ``Bayes factor power'' to ``Bayes factor support'', and conventional power to a ``Probability''. The app computes the same probabilities as before and only changes their names. In the Sample size tab, support can rise and fall with $N$. The app then reports the ``First $N$'' that reaches the target and the window of $N$ in which it holds, and adds the note ``Caution: not a sample-size recommendation''. A high joint Bayes factor does not show that every prediction is correct, so check the single-prediction Bayes factors.
@@ -77,6 +79,8 @@ If the effect you assume does not lie inside $H_A$ for at least one prediction, 
 \subsection*{Sample Size (Given Target Power) Tab}
 
 The tab finds the smallest $N$ that reaches the \textit{Target power} (for example .80) up to \textit{Max $N$}. A binary search finds a candidate, and a stability check confirms that the target also holds for the next 10 values of $N$, because discrete models can zigzag (Kelter \& Pawel, 2025). The result table lists the minimum $N$ for Bayes factor power and for conventional power, each with the power reached and the total number of participants. A plot below shows the Bayes factor distribution at the found $N$, and a radio button selects the Bayes factor. The tab offers the same Competing hypotheses choice as the Power tab.
+
+Below the result table, a note states how many participants the Bayes factor design saves compared with the conventional one, in percent and in total. If the conventional analysis needs fewer participants, the note gives the ratio instead. A further note appears if the reported $N$ was raised by the stability check: the first $N$ that met the target was followed by a drop.
 
 \subsection*{Violated Predictions Tab}
 
@@ -86,9 +90,23 @@ The three fields in the green box take one or more values separated by commas, a
 
 In the left panel of each block, a half violin shows the distribution of BF($jH_A$ vs UBM) with a box for the median and the quartiles; darker colours mean larger $N$. The dashed line marks $\tau$. The horizontal axis is compressed: large absolute values of $\log_{10}$ BF take little room, and the marks show the actual Bayes factors. Above the figure, \textit{All in one plot} draws all values of $m$ with one colour each, and \textit{Scale each block separately} gives each block its own horizontal axis. The right panel shows how often the Bayes factor and the frequentist test disagree. The test decides for $jH_A$ if all tests are significant (or at least one, with the disjunction), and the Bayes factor if BF($jH_A$ vs UBM) $> \tau$. \textit{Disagreement} means that they decide differently: one for $jH_A$ and the other not. The probabilities and distributions are exact; the app simulates nothing. \textit{Numbers} lists all values, and \textit{Save plot} and \textit{Save CSV} export them.
 
+The list \textit{Numbers} below the figure has one row per scenario: $m$, the true value of the violated predictions, $N$, the median $\log_{10}$ Bayes factor, $P$(BF $> \tau$), $P$(test significant), and the probabilities of agreement and disagreement. The number of predictions $k$ must lie between 2 and 60.
+
 \subsection*{Data Analysis Tab}
 
 For each prediction, enter the observed successes and the total number $N$ of observations. At the top, \textit{N (per prediction)} sets one sample size and \textit{Apply to all} copies it to all predictions. The table shows the three Bayes factors for each prediction and, for $k > 1$, a \textit{Joint} row with the product. You can sort it by prediction or by any Bayes factor, ascending or descending.
+
+\section*{Messages and Notes}
+
+Besides the warnings in the sidebar, the app shows the following messages.
+\begin{itemize}
+  \item \textit{Small effect size detected.} It appears on computing if a prediction has $|\theta_A - \theta_0| < .01$. Bayes factor results may then be unreliable.
+  \item \textit{Bonferroni is not needed here.} With conjunction testing, the sidebar explains that the Type I error rate stays at $\alpha$ without a correction.
+  \item \textit{Why the curve zigzags.} With disjunction testing and the Bonferroni correction, the power curve can rise and fall with $k$. An exact test is significant only from a whole number of successes on, so the level it reaches stays below $\alpha/k$, and it drops when one more success becomes necessary.
+  \item \textit{Large number of predictions $\times$ scenarios.} A dialog warns about the computing time, and you can lower both numbers or proceed.
+  \item \textit{Missing input.} A dialog names required fields that are empty.
+  \item \textit{Invalid share link.} A message says that a link is not valid, for example because it was cut off.
+\end{itemize}
 
 \section*{Advanced Settings}
 
