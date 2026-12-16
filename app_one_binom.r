@@ -3512,6 +3512,12 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
     xr <- r + c(-0.02, 0.02) * diff(r)
     list(xr = xr, xb = pp_ticks(xr, AX), ax = AX)
   }
+  if (identical(layout, "one") && length(unique(rows$m)) > 1L) {
+    # all m in one figure span hundreds of orders of magnitude: the same compressed axis as in the saved PDF
+    tx <- function(v) sign(v) * abs(v)^0.4
+    xinfo <- function(dl) { r_raw <- range(unlist(lapply(dl, function(d) range(d$x))), 0, log10(tau)); r <- tx(r_raw)
+      list(xr = r + c(-0.04, 0.04) * diff(r), xb = violation_x_breaks(r_raw, tx), ax = list(brk = -Inf)) }
+  }
   xall <- xinfo(dens)
   ms_all <- sort(unique(rows$m)); ns <- sort(unique(rows$n))
   one <- identical(layout, "one") && length(ms_all) > 1L
@@ -3606,7 +3612,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
   ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
                                                      xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
   p <- layout(p, annotations = ann)
-  config(layout(p, height = round(sum(heights) * (if (one) 24 else 30) + 60), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
+  config(layout(p, height = round(sum(heights) * (if (one) 14 else 30) + 90), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
                 font = list(size = 11), showlegend = FALSE), displaylogo = FALSE)
 }
 
@@ -6942,7 +6948,13 @@ server <- function(input, output, session) {
     filename = function() "violated_predictions.pdf",
     content = function(file) {
       res <- vi_res(); req(res)
-      pp_pdf(res, res$set$tau, file, strength_lab = expression(paste("True ", theta, " of the violated predictions")))
+      if (identical(input$vi_layout, "one") && length(unique(res$rows$m)) > 1L) {
+        # "All in one plot" on screen: save that figure too, not the panels per m
+        g <- vi_fig()
+        ggplot2::ggsave(file, g$plot, device = grDevices::cairo_pdf, width = 10, height = max(5, g$height_in), limitsize = FALSE)
+      } else {
+        pp_pdf(res, res$set$tau, file, strength_lab = expression(paste("True ", theta, " of the violated predictions")))
+      }
     })
   output$vi_dl_csv <- downloadHandler(
     filename = function() "violated_predictions.csv",
