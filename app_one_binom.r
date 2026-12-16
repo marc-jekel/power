@@ -745,6 +745,8 @@ ui <- page_sidebar(
   tags$head(
     tags$style(HTML(share_css)),
     tags$script(HTML(share_js)),
+    # the mouse wheel (or a slight touch on a Magic Mouse) must not change number fields
+    tags$script(HTML("document.addEventListener('wheel', function(e) { var t = e.target; if (t && t.type === 'number' && t === document.activeElement) e.preventDefault(); }, { passive: false });")),
     tags$script(HTML("(function(){ var t0=0, on=false, stage='', timer=null, el=null;
 function txt(){ var s=Math.round((Date.now()-t0)/1000); var kk=$('#n_cols').val(), rr=$('#n_rows').val(); var info=''; if(on==='simulate_data') info='k = '+kk+', '+rr+' scenario'+(rr==1?'':'s'); else if(on==='nf_run') info='k = '+kk; return {t: stage==='render' ? 'Rendering the results \\u2026' : 'Computing the results \\u2026', s: info + (info?' \\u00b7 ':'') + s + ' s'}; }
 function draw(){ if(!el) return; var x=txt(); el.querySelector('.bw-t').textContent=x.t; el.querySelector('.bw-s').textContent=x.s; }
