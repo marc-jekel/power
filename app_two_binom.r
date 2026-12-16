@@ -3876,7 +3876,7 @@ make_violation_plotly <- function(res, tau = 10, x_scale = "same", layout = "blo
   ann <- lapply(seq_along(titles), function(i) list(text = titles[[i]], x = 0, y = tops[i] + 0.004, xref = "paper", yref = "paper",
                                                      xanchor = "left", yanchor = "bottom", showarrow = FALSE, font = list(size = 13)))
   p <- layout(p, annotations = ann)
-  config(layout(p, height = round(sum(heights) * (if (one) 14 else 30) + 90), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
+  config(layout(p, height = round(sum(heights) * (if (one) 14 else max(20, min(30, 750 / sum(heights)))) + 90), margin = list(l = 60, r = 60, t = 55, b = 40), hovermode = "closest",
                 font = list(size = 11), showlegend = FALSE), displaylogo = FALSE)
 }
 
