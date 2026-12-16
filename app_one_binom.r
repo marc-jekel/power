@@ -1714,8 +1714,8 @@ details.card-single-group[open] > summary::before { content: '\\25BE  '; }
 details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .vi-opts { display: flex; flex-wrap: wrap; gap: 10px; }
 .vi-opts .form-group { margin: 0; width: auto; }
-.vi-opts .shiny-options-group { display: inline-flex; border: 1px solid #0b5c55; border-radius: 6px; overflow: hidden; }
-.vi-opts .shiny-options-group label.radio-inline { margin: 0; padding: 0; cursor: pointer; }
+.vi-opts .shiny-options-group { display: inline-flex; gap: 0 !important; border: 1px solid #0b5c55; border-radius: 6px; overflow: hidden; }
+.vi-opts .shiny-options-group label.radio-inline { margin: 0 !important; padding: 0 !important; cursor: pointer; }
 .vi-opts label.radio-inline input { position: absolute; opacity: 0; margin: 0; }
 .vi-opts label.radio-inline span { display: block; padding: 5px 12px; font-size: 0.82rem; color: #0b5c55; background: #fff; }
 .vi-opts label.radio-inline input:checked + span { background: #0b5c55; color: #fff; }
@@ -2754,7 +2754,7 @@ if (window.Shiny) {
             div(class = "vi-opts",
               radioButtons("vi_layout", NULL, inline = TRUE, choices = c("One block per m" = "blocks", "All in one plot" = "one"), selected = "blocks"),
               conditionalPanel(condition = "input.vi_layout !== 'one'",
-                radioButtons("vi_xscale", NULL, inline = TRUE, choices = c("Same x-axis" = "same", "Own x-axis per block" = "separate"), selected = "same")))),
+                radioButtons("vi_xscale", NULL, inline = TRUE, choices = c("Same scale in all blocks" = "same", "Scale each block separately" = "separate"), selected = "same")))),
           div(class = "compute-dock",
             actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
