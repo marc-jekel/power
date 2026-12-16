@@ -1708,6 +1708,8 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 .vi-times { font-size: 1.4rem; color: #0b5c55; padding-bottom: 12px; line-height: 1; }
 .compute-dock { bottom: calc(22px + var(--dock-hidden, 0px)) !important; }
 #nf_run { bottom: calc(24px + var(--dock-hidden, 0px)) !important; }
+.compute-dock { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(2 * (100vw - var(--compute-x, 60vw)) - 16px); border-radius: 26px; }
+.compute-dock .btn { white-space: nowrap; }
 /* keep numbers on one line and tiles aligned across cards */
 .scenario-card .card-table-section table.bf-summary-table { table-layout: auto !important; }
 .scenario-card .card-table-section table.bf-summary-table td:first-child, .scenario-card .card-table-section table.bf-summary-table th:first-child { width: auto !important; }
@@ -2604,14 +2606,8 @@ if (window.Shiny) {
             div(id = "dock_after", class = "dock-after",
             actionButton("show_all_plots", tagList(icon("chart-line"), " Power curves"), class = "btn btn-outline-secondary btn-sm dock-btn"),
             actionButton("show_heatmap", tagList(icon("th"), " Power heatmap"), class = "btn btn-outline-secondary btn-sm dock-btn"),
-            tags$div(class = "dropdown dropup d-inline-block",
-              tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
-                          icon("download"), " Export"),
-              tags$ul(class = "dropdown-menu",
-                tags$li(downloadButton("download_results", "Save CSV", class = "dropdown-item")),
-                tags$li(downloadButton("download_results_docx", "Save PDF + LaTeX", class = "dropdown-item"))
-              )
-            )
+            downloadButton("download_results", "Save CSV", class = "btn btn-outline-secondary btn-sm dock-btn"),
+            downloadButton("download_results_docx", "Save PDF + LaTeX", class = "btn btn-outline-secondary btn-sm dock-btn")
             )
           ),
           shinyjs::hidden(div(id = "stale_warning",
@@ -2683,13 +2679,10 @@ if (window.Shiny) {
           div(class = "compute-dock",
             actionButton("vi_run", tagList(icon("bolt"), " Compute results"),
                        class = "btn btn-primary btn-sm sidebar-btn-primary", style = "width:auto; white-space:nowrap;"),
-            conditionalPanel(condition = "output.vi_has",
-              tags$div(class = "dropdown dropup d-inline-block",
-                tags$button(class = "btn btn-outline-secondary btn-sm dropdown-toggle", type = "button", `data-bs-toggle` = "dropdown", `aria-expanded` = "false",
-                            icon("download"), " Export"),
-                tags$ul(class = "dropdown-menu",
-                  tags$li(downloadButton("vi_dl_pdf", "Save plot", class = "dropdown-item")),
-                  tags$li(downloadButton("vi_dl_csv", "Save CSV", class = "dropdown-item"))))))
+            conditionalPanel(condition = "output.vi_has", style = "display:none;",
+              downloadButton("vi_dl_pdf", "Save plot", class = "btn btn-outline-secondary btn-sm dock-btn")),
+            conditionalPanel(condition = "output.vi_has", style = "display:none;",
+              downloadButton("vi_dl_csv", "Save CSV", class = "btn btn-outline-secondary btn-sm dock-btn")))
         ),
         uiOutput("vi_note"),
         div(id = "vi_busy", class = "vi-busy", div(class = "vi-spin"), span(id = "vi_busy_txt", "Drawing \u2026")),
