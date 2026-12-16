@@ -1767,7 +1767,6 @@ details.card-single-group[open] > summary { margin-bottom: 0.6rem; }
 #simulate_data.bw-busy, #nf_run.bw-busy { opacity: .55; pointer-events: none; cursor: progress; }
 body:has(#busy-window[style*=flex]) #computing-overlay { display: none !important; }
 /* many result cards: the browser only lays out and paints the ones near the screen */
-.scroll-row > .scenario-card { content-visibility: auto; contain-intrinsic-size: auto 330px auto 620px; }
 #wait-pill { position: fixed; z-index: 10450; left: var(--compute-x, 50%); top: var(--mid-y, 45vh); transform: translate(-50%, -50%); display: none; align-items: center; gap: 18px; min-width: 300px; background: #fff; border: 2px solid #0b5c55; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(15,23,42,.18), 0 18px 60px rgba(16,24,40,.35); padding: 22px 30px; font-size: 1.2rem; font-weight: 700; color: #0f1f1c; white-space: nowrap; pointer-events: none; }
 #wait-pill.on { display: flex; }
 .wp-spin { flex: none; width: 34px; height: 34px; border: 4px solid #cfe9e2; border-top-color: #0b5c55; border-radius: 50%; animation: pwqrspin .8s linear infinite; }
