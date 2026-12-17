@@ -1688,7 +1688,7 @@ body {
 .hyp-tab-shell { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .bslib-page-main { overflow-x: clip; min-width: 0; }
 .bslib-page-main .row-container, .bslib-page-main .row-container > * { min-width: 0; }
-.bslib-page-main .tabbable > .nav { position: sticky; top: 0; z-index: 30; background: var(--bslib-sidebar-main-bg, var(--bs-body-bg, #fff)); }
+.bslib-page-main .tabbable > .nav { position: sticky; top: 0; z-index: 30; background: var(--bslib-sidebar-main-bg, var(--bs-body-bg, #fff)); box-shadow: 0 -16px 0 var(--bslib-sidebar-main-bg, var(--bs-body-bg, #fff)); }
 .tab-pane[data-value=sample_size] { max-width: 960px; margin-left: auto; margin-right: auto; }
 .tab-pane[data-value=sample_size] > div:last-child { margin-left: auto; margin-right: auto; }
 .tab-pane[data-value=violations], .tab-pane[data-value=data_analysis] { max-width: 1108px; margin-left: auto; margin-right: auto; }
