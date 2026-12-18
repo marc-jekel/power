@@ -22,21 +22,24 @@ Two variants are provided depending on study design:
 - Bayes factor power for joint predictions (jH_A against the unconstrained baseline model or against jH_0), with power curves and heatmaps across sample sizes and numbers of predictions
 - Conventional (frequentist) power for comparison, as "all tests significant" (conjunction) or "at least one test significant" (disjunction), with optional Bonferroni correction
 - Mean and median Bayes factors for the joint prediction and for each prediction alone
-- "Support" wording instead of "power" when an assumed effect lies outside H_A
-- Sample size calculator (given target power) with a stability check
+- Minimum sample size for a target power
 - Data analysis tool: enter observed counts and compute component and joint Bayes factors
-- APA 7-style PDF and LaTeX table export, CSV export of all results
-- Session save and restore
+
+Further app features (described in the manuals): "support" wording instead of "power" when an assumed effect lies outside H_A, a stability check for the sample size search, APA 7-style PDF and LaTeX table export, CSV export of all results, and saving and restoring a session.
 
 A live version is available at https://modeling-for-everyone.eu/posts/bf_power/
 
 App manuals (PDF and LaTeX source) are in the [`manuals/`](manuals/) folder, one for each app.
 
+## Reproducing the paper
+
+The folder [`reproduce/`](reproduce/) contains one R script for each computed table and figure of the paper (Tables 1, 3, 4, 5, 6, 7, 8; the figures of the power curves, the Bayes factor distribution and the violated predictions; the illustrative data analysis in the appendix). `reproduce/run_all.R` runs all of them. The scripts use the R package `manypred` (see below). The project page lists them with downloads: https://modeling-for-everyone.eu/posts/bf_power/#reproduce
+
 ## Citation
 
 If you use this software in your research, please cite the accompanying manuscript:
 
-> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (manuscript in preparation). *You may not be so powerless after all.*
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in preparation). *You may not be so powerless after all.*
 
 This work benefited from the help of AI (Claude, Sonnet 4.6).
 

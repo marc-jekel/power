@@ -127,10 +127,10 @@ reproduce them.
 If you use this software in your research, please cite the accompanying
 manuscript:
 
-> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (manuscript in
+> Jekel, M., Regenwetter, M., Cavagnaro, D. R., & Chen, M. (in
 > preparation). *You may not be so powerless after all.*
 
-This work benefited from the help of AI (Claude).
+This work benefited from the help of AI (Claude, Sonnet 4.6).
 
 ## License
 
